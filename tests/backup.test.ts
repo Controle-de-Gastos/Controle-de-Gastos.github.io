@@ -9,6 +9,8 @@ import {
 } from '../src/data/backup';
 import { fromB64, toB64 } from '../src/data/vault';
 import type { Txn } from '../src/core/model';
+import { defaultSettings, type FixedBill, type Settings } from '../src/core/settings';
+import { upcomingBills } from '../src/core/recurring';
 
 let n = 0;
 const fresh = () => `gastos-test-${n++}`;
@@ -115,6 +117,25 @@ describe('backup', () => {
     expect((await db.getAll<Txn>('txns'))[0].merchant).toBe('TEMU');
     expect(await db.getAll('rates')).toEqual([{ day: '2026-12-01', clp: 160, usd: 0.18 }]);
     expect(await db.getAll('meta')).toEqual([{ id: 'lastBackupAt', value: 'x' }]);
+  });
+
+  it('ajustes com "já paga", nome de quem recebe e "pode ser maior" vão e voltam; ajustes antigos sem eles também', async () => {
+    const { db } = await vaultWith('123456');
+    const base = defaultSettings();
+    const bill: FixedBill = { id: 'c', name: 'Cartão', amount: 4990, dueDay: 8, payKind: 'pixOut', variable: false, fromCycle: '2026-12-04', payee: 'Banco Ficticio', flexible: true };
+    const settings: Settings = { ...base, bills: [...base.bills, bill], paidMarks: [{ billId: 'c', due: '2026-12-08' }] };
+    await db.putMany('settings', [settings]);
+    const json = await exportBackup(db);
+    await db.clearAll();
+    await importBackup(db, json, '123456');
+    const back = await db.get<Settings>('settings', 'main');
+    expect(back).toEqual(settings);
+    expect(upcomingBills('2026-12-09', [], back!)).toEqual([]);
+    // ajustes de antes (sem os campos novos) seguem valendo como antes
+    await db.putMany('settings', [defaultSettings()]);
+    const old = await db.get<Settings>('settings', 'main');
+    expect(old!.paidMarks).toBeUndefined();
+    expect(upcomingBills('2026-12-09', [], { ...old!, bills: [...old!.bills, { ...bill, payee: undefined, flexible: undefined }] })[0]).toMatchObject({ paid: false, overdue: true });
   });
 
   for (const pinB of ['123456', '654321']) {

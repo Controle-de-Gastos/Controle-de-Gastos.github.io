@@ -1,7 +1,7 @@
 // Ajustes: Salário e contas, dia padrão do ciclo, categorias, regras aprendidas, backup, privacidade e "Apagar tudo".
 // Cada item abre uma subtela com "‹ Ajustes" para voltar. Toda gravação passa por `onCommit` (uma transação, só o que
 // mudou); a troca de categoria de um estabelecimento marca as linhas como 'manual' e vira regra.
-import { useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import { DatabaseBusy, type Db } from '../../data/db';
 import type { ImportState } from '../../core/importFlow';
@@ -17,6 +17,7 @@ import { AjustesContas, ScopeAsk, type When } from './AjustesContas';
 import { AjustesBackup } from './AjustesBackup';
 import { brDate } from '../fmt';
 import { PERSIST_TEXT, usePersistStatus } from '../storagePersist';
+import { diagLine, onViewportChange, probe, versionOf, viewportGap } from '../viewport';
 import './Ajustes.css';
 import '../sheets/ConfirmEntry.css';
 
@@ -152,8 +153,22 @@ export function Ajustes(p: Props) {
       <ul class="aj-menu card">
         <Item title="Apagar tudo" danger onClick={() => onSub('apagar')} />
       </ul>
+      <Diag />
     </div>
   );
+}
+
+/** Linha de diagnóstico (versão e medidas da tela, nenhum dado): para mandar se o layout ainda estiver errado. */
+function Diag() {
+  const line = () => diagLine(versionOf(typeof __BUILD_DATE__ === 'string' ? __BUILD_DATE__ : ''), probe(), viewportGap());
+  const [text, setText] = useState(line);
+  useEffect(() => {
+    const on = () => setText(line());
+    addEventListener('resize', on);
+    const off = onViewportChange(on);
+    return () => { removeEventListener('resize', on); off(); };
+  }, []);
+  return <p class="aj-diag tab-num">{text}</p>;
 }
 
 function Categorias({ state, onCommit }: { state: ImportState; onCommit: Props['onCommit'] }) {

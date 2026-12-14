@@ -2,7 +2,7 @@
 /* O brilho (520 px) e o chão (−60/−190 px) vazam do palco de propósito, até as bordas da tela. Com `hidden` o
    .lk-root vira caixa rolável e o navegador o rolava ao focar uma tecla (palco deslocado ~(−100, −155));
    `clip` corta sem permitir rolagem. `hidden` fica de reserva para navegadores sem `clip` (Lock.tsx zera a rolagem). */
-.lk-root { position: fixed; inset: 0; overflow: hidden; overflow: clip; background: var(--bg); color: var(--text); touch-action: none; user-select: none; -webkit-user-select: none; }
+.lk-root { position: fixed; inset: 0 0 calc(0px - var(--vb-gap)); overflow: hidden; overflow: clip; background: var(--bg); color: var(--text); touch-action: none; user-select: none; -webkit-user-select: none; }
 .lk-root.fade { opacity: 0; transition: opacity .3s ease; }
 /* Transição para a Hoje (montada por baixo): o fundo some ao destravar; quando a esfera sobe, a cor passa
    para a do ritmo (1,1 s) e o brilho violeta e o chão dão lugar aos da Hoje. */
@@ -20,6 +20,8 @@
 
 .lk-ui { position: absolute; inset: 0; z-index: 5; transition: opacity .4s ease, transform .55s cubic-bezier(.4,0,.2,1); }
 .lk-ui.go { opacity: 0; transform: translateY(46px); pointer-events: none; }
+/* Saindo de cena por cima do mar que sobe: sem o desfoque do vidro (refeito a cada quadro sobre a água em movimento). */
+.lk-ui.go .glass, .lk-face.go .glass { backdrop-filter: none; -webkit-backdrop-filter: none; }
 .lk-title { position: absolute; left: 0; right: 0; top: 284px; text-align: center; font-size: 17px; font-weight: 500; }
 .lk-title.err { color: #FFB8C7; }
 .lk-note { position: absolute; left: 28px; right: 28px; top: 206px; text-align: center; font-size: 11.5px; line-height: 1.5; color: var(--muted); }

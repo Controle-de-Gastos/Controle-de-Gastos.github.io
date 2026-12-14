@@ -1,5 +1,8 @@
 // Desenho da física da gota (splashPhysics) num SVG no palco de 300 × 630. Os atributos são escritos
 // direto nos elementos a cada quadro, sem re-renderizar o Preact.
+// Nada de filtro SVG (desfoque, sombra) em quem se mexe: o iPhone refazia o desfoque a cada quadro. Brilhos e sombras
+// são gradientes radiais (já "desfocados" no desenho): a sombra da gota vai junto no transform dela; a da esfera e as
+// luzes do mar só trocam posição e tamanho.
 import {
   DESIGN_H, DESIGN_W, DROP_PATH, causticAt, dropLiquidPath, dropTransform, meniscusPath, neckPath, sphereRadii, surfaceY,
   wavePath, type SplashState,
@@ -18,17 +21,18 @@ export function SplashSvg({ el }: { el: (name: string) => (e: Element | null) =>
         <radialGradient id="lk-pt" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#fff" /><stop offset=".45" style={v('lt')} /><stop offset="1" style={v('lm')} /></radialGradient>
         <clipPath id="lk-dc"><path d={DROP_PATH} /></clipPath>
         <clipPath id="lk-sc"><path ref={el('clip')} /></clipPath>
-        <filter id="lk-bl" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="8" /></filter>
-        <filter id="lk-gl" x="-10%" y="-200%" width="120%" height="500%"><feGaussianBlur stdDeviation="2" /></filter>
-        <filter id="lk-sh" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#8C7BFF" flood-opacity=".5" /></filter>
+        {/* luz do mar (antes: elipse branca com desfoque 8) e sombra violeta (antes: feDropShadow 12, opacidade .5) */}
+        <radialGradient id="lk-cau"><stop offset="0" stop-color="#fff" /><stop offset=".45" stop-color="#fff" stop-opacity=".55" /><stop offset="1" stop-color="#fff" stop-opacity="0" /></radialGradient>
+        <radialGradient id="lk-shg"><stop offset="0" stop-color="#8C7BFF" stop-opacity=".42" /><stop offset=".5" stop-color="#8C7BFF" stop-opacity=".2" /><stop offset="1" stop-color="#8C7BFF" stop-opacity="0" /></radialGradient>
       </defs>
       <g class="lk-fade" ref={el('seag')}>
         <path ref={el('l3')} fill="url(#lk-deep)" opacity=".28" />
         <path ref={el('l2')} fill="url(#lk-deep)" opacity=".5" />
       </g>
-      <g class="lk-fade" ref={el('jet')} filter="url(#lk-sh)">
+      <g class="lk-fade" ref={el('jet')}>
         <path ref={el('neck')} fill="url(#lk-sph)" />
         <g ref={el('sph')} style={{ display: 'none' }}>
+          <ellipse ref={el('shade')} fill="url(#lk-shg)" />
           <ellipse ref={el('body')} fill="url(#lk-sph)" />
           <ellipse ref={el('hl')} fill="#fff" opacity=".28" />
           <ellipse ref={el('rim')} fill="none" stroke="rgba(255,255,255,.35)" stroke-width="1" />
@@ -37,18 +41,21 @@ export function SplashSvg({ el }: { el: (name: string) => (e: Element | null) =>
       <g class="lk-fade" ref={el('seaf')}>
         <path ref={el('l1')} fill="url(#lk-sea)" />
         <g clip-path="url(#lk-sc)">
-          <g filter="url(#lk-bl)" opacity=".5">
-            <ellipse ref={el('c0')} rx="46" ry="10" fill="#fff" opacity=".35" />
-            <ellipse ref={el('c1')} rx="32" ry="7" fill="#fff" opacity=".3" />
-            <ellipse ref={el('c2')} rx="54" ry="9" fill="#fff" opacity=".25" />
+          <g opacity=".5">
+            <ellipse ref={el('c0')} rx="62" ry="26" fill="url(#lk-cau)" opacity=".35" />
+            <ellipse ref={el('c1')} rx="48" ry="23" fill="url(#lk-cau)" opacity=".3" />
+            <ellipse ref={el('c2')} rx="70" ry="25" fill="url(#lk-cau)" opacity=".25" />
           </g>
           <g ref={el('bub')} />
         </g>
-        <path ref={el('men')} fill="none" style={{ stroke: 'var(--lt)' }} stroke-width="1.6" opacity=".9" filter="url(#lk-gl)" />
+        {/* a linha da superfície com um halo largo e fraco no lugar do desfoque */}
+        <path ref={el('menGlow')} fill="none" style={{ stroke: 'var(--lt)' }} stroke-width="5" stroke-linecap="round" opacity=".22" />
+        <path ref={el('men')} fill="none" style={{ stroke: 'var(--lt)' }} stroke-width="1.6" opacity=".75" />
         <g ref={el('rings')} />
       </g>
       <g ref={el('drop')}>
-        <g filter="url(#lk-sh)">
+        <ellipse ref={el('dshade')} cx="0" cy="2" rx="42" ry="58" fill="url(#lk-shg)" />
+        <g>
           <path d={DROP_PATH} fill="rgba(255,255,255,.07)" />
           <g clip-path="url(#lk-dc)"><path ref={el('dliq')} fill="url(#lk-dl)" /></g>
           <ellipse cx="-9" cy="-2" rx="5" ry="9" fill="#fff" opacity=".42" transform="rotate(18 -9 -2)" />
@@ -79,7 +86,9 @@ export function drawSplash(s: SplashState, e: Record<string, Element | null>): v
     set(e.clip, { d: top });
     set(e.l2, { d: wavePath(s, -9, 2.6, 0.8) });
     set(e.l3, { d: wavePath(s, -20, 4.1, 0.6) });
-    set(e.men, { d: meniscusPath(s) });
+    const men = meniscusPath(s);
+    set(e.men, { d: men });
+    set(e.menGlow, { d: men });
     for (let k = 0; k < 3; k++) {
       const c = causticAt(s, k);
       set(e[`c${k}`], { cx: f1(c.cx), cy: f1(c.cy) });
@@ -90,6 +99,10 @@ export function drawSplash(s: SplashState, e: Record<string, Element | null>): v
   if (s.drop.on) {
     set(e.drop, { transform: dropTransform(s) });
     set(e.dliq, { d: dropLiquidPath(s) });
+    // a sombra vinha do líquido da gota (feDropShadow dy 10, desfoque 12): gota vazia, sombra fraca, mais baixa e menor.
+    // cy/ry ajustados comparando os dois desenhos no mesmo quadro (compare-drop-shadow.js): metade da diferença de antes.
+    opacity(e.dshade, 0.25 + 0.75 * s.fillShow);
+    set(e.dshade, { cy: f1(14 - 12 * s.fillShow), ry: f1(46 + 12 * s.fillShow) });
   }
 
   opacity(e.jet, s.swapped ? 0 : 1); // aos 0,62 s a bolha real da tela Hoje assume o lugar da esfera
@@ -101,6 +114,8 @@ export function drawSplash(s: SplashState, e: Record<string, Element | null>): v
     const shape = { cx: 150, cy: f1(sp.y), rx: f1(rx), ry: f1(ry) };
     set(e.body, shape);
     set(e.rim, shape);
+    // sombra violeta: um pouco abaixo e maior que a esfera, como o feDropShadow (dy 10, desfoque 12) fazia
+    set(e.shade, { cx: 150, cy: f1(sp.y + 10), rx: f1(rx + 26), ry: f1(ry + 26) });
     const hx = f1(150 - rx * 0.36), hy = f1(sp.y - ry * 0.5);
     set(e.hl, { cx: hx, cy: hy, rx: f1(rx * 0.36), ry: f1(ry * 0.17), transform: `rotate(-28 ${hx} ${hy})` });
   }

@@ -21,6 +21,7 @@ import { changedTxns, loadRates, mergeRate, saveEntry, saveEstimates, saveRates 
 import { saveOutflowClasses } from '../data/outflows';
 import { classifyOutflows, type OutflowChoice } from '../core/outflows';
 import { ClassifyOutflows } from './sheets/ClassifyOutflows';
+import { BillPaid } from './sheets/BillPaid';
 import { requestPersistOnce } from './storagePersist';
 import { nowInSaoPaulo, useToday } from './today';
 import { clearNetLog } from '../core/netlog';
@@ -45,8 +46,9 @@ import { backupLockoutKey } from './screens/AjustesBackup';
 import { TabBar, type Tab } from './TabBar';
 import { useAutoLock } from './autoLock';
 import { afterRekey, createLockSession, type LockSession } from './session';
-import { backupReminder, hojeView } from './hojeView';
+import { backupReminder, hojeView, type BillDue } from './hojeView';
 import { holdBusy, useBusy } from './busy';
+import { endKeyboardSession, isTextField, keyboardOnReveal, resetViewportMemory } from './viewport';
 import type { OrbRect, Reveal, RevealStep } from './reveal';
 
 interface Data { txns: Txn[]; settings: Settings; rates: KnownRate[]; rules: Rule[]; coverage: Coverage[]; lastBackup?: string }
@@ -74,11 +76,13 @@ export function App() {
   const [reveal, setReveal] = useState<Reveal>({ step: 'hidden' });
   const [screen, setScreen] = useState<Screen>('hoje');
   const [statsAt, setStatsAt] = useState<StatsAt | undefined>(undefined); // período aberto pelo Histórico
+  const [histFocus, setHistFocus] = useState<'entries' | undefined>(undefined); // "Ver todos" da Hoje: Histórico na lista
   const [ajustesSub, setAjustesSub] = useState<AjustesSub | null>(null);
   const [dismissedAsks, setDismissedAsks] = useState<string[]>([]); // "Agora não" em Ajustes vale até travar
   const [orbAt, setOrbAt] = useState<OrbRect | undefined>(undefined); // onde a bolha da Hoje está, para a gota cair nela
   const [entry, setEntry] = useState<EntryStart | null>(null);
   const [classifying, setClassifying] = useState(false); // folha "Saídas sem classe"
+  const [billDue, setBillDue] = useState<BillDue | null>(null); // folha da conta (lembrete da Hoje)
   const [splash, setSplash] = useState(0);
   const [toast, setToast] = useState<{ text: string; n: number } | null>(null);
   const [ocrOk, setOcrOk] = useState(ocrAccepted);
@@ -99,6 +103,13 @@ export function App() {
   if (!sessionRef.current) sessionRef.current = createLockSession();
   const session = sessionRef.current; // muda a cada trava: uma abertura que termina depois da trava é descartada
 
+  /** Um campo numa camada fixa sumiu (folha fechou, cofre abriu): tira o foco e encerra a sessão de teclado. */
+  const dropKeyboard = () => {
+    const a = document.activeElement as HTMLElement | null;
+    if (a && a !== document.body && isTextField(a as HTMLInputElement)) a.blur();
+    endKeyboardSession();
+  };
+
   const lock = useCallback(() => {
     session.lock();
     dbRef.current?.close();
@@ -112,13 +123,28 @@ export function App() {
     setDismissedAsks([]);
     setEntry(null); // a folha fecha e o rascunho some com o resto
     setClassifying(false);
+    setBillDue(null);
     setToast(null);
     setOrbAt(undefined);
     setLockShown(true);
     setLockGen((g) => g + 1);
+    resetViewportMemory();
   }, [session]);
   useAutoLock(!!db, lock);
-  useBusy(!!entry || classifying); // folha de registro ou de classificar aberta: o aviso de versão nova espera (busy.ts)
+  // a conta da folha sumiu (removida em outro lugar, backup restaurado): a folha fecha
+  useEffect(() => {
+    if (billDue && data && !data.settings.bills.some((b) => b.id === billDue.billId)) setBillDue(null);
+  }, [billDue, data?.settings]); // eslint-disable-line react-hooks/exhaustive-deps
+  const sheetOpen = !!entry || classifying || !!billDue;
+  useBusy(sheetOpen); // folha de registro ou de classificar aberta: o aviso de versão nova espera (busy.ts)
+  // Folha fechou: o campo dela some com o teclado aberto (sem 'focusout' no iOS). Tira o foco e encerra a sessão de
+  // teclado (a página volta para onde estava e realinha de novo depois da animação), para os toques baterem.
+  const sheetWasOpen = useRef(false);
+  useEffect(() => {
+    const was = sheetWasOpen.current;
+    sheetWasOpen.current = sheetOpen;
+    if (was && !sheetOpen) dropKeyboard();
+  }, [sheetOpen]);
   const lockRef = useRef(lock);
   lockRef.current = lock;
 
@@ -150,6 +176,10 @@ export function App() {
       setReveal({ step: 'shown' });
       setLockShown(false);
     }
+    // destravou (com ou sem a animação): o campo do PIN some com o teclado; no fim, a sessão é esquecida
+    const k = keyboardOnReveal(step);
+    if (k === 'drop') dropKeyboard();
+    else if (k === 'reset') resetViewportMemory();
   }, []);
 
   const view = useMemo(() => (data ? hojeView(today, data.txns, data.settings) : null), [data, today]);
@@ -168,7 +198,7 @@ export function App() {
   const showToast = useCallback((text: string) => setToast((t) => ({ text, n: (t?.n ?? 0) + 1 })), []);
 
   const onFalar = () => {
-    focusProxy.current?.focus(); // ainda dentro do toque: o teclado abre e passa para o campo da folha
+    focusProxy.current?.focus({ preventScroll: true }); // ainda dentro do toque: o teclado abre e passa para o campo da folha
     setEntry({ mode: 'voice' });
   };
   const pickFiles = () => {
@@ -326,18 +356,36 @@ export function App() {
     });
   }, [db, data?.txns, data?.rates, today, screen, rateTick]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /** Troca de subtela em Ajustes: a página é outra, a memória do teclado não vale mais. */
+  const onAjustesSub = (s: AjustesSub | null) => {
+    resetViewportMemory();
+    setAjustesSub(s);
+  };
   /** Troca de aba: Estatísticas abre no ciclo atual e Ajustes no menu. */
   const onTab = (t: Screen) => {
+    resetViewportMemory();
     if (t === 'stats') setStatsAt(undefined);
     if (t === 'ajustes') setAjustesSub(null);
+    setHistFocus(undefined);
+    window.scrollTo(0, 0); // cada aba abre no topo (tocar na aba atual também volta ao topo)
     setScreen(t);
   };
   const openCycleStats = (start: string) => {
+    resetViewportMemory();
     setStatsAt({ mode: 'cycle', from: start });
+    window.scrollTo(0, 0);
     setScreen('stats');
   };
+  const openEntries = () => {
+    resetViewportMemory();
+    setHistFocus('entries');
+    window.scrollTo(0, 0);
+    setScreen('historico');
+  };
   const openBackup = () => {
+    resetViewportMemory();
     setAjustesSub('backup');
+    window.scrollTo(0, 0);
     setScreen('ajustes');
   };
   const onBackupSaved = (day: string) => {
@@ -416,6 +464,8 @@ export function App() {
           onClassify={() => setClassifying(true)}
           backup={backupReminder(today, data.lastBackup, data.txns.length > 0)}
           onBackup={openBackup}
+          onAllEntries={openEntries}
+          onBill={setBillDue}
         />
       );
     } else if (screen === 'ajustes') {
@@ -426,7 +476,7 @@ export function App() {
           today={today}
           lastBackup={data.lastBackup}
           sub={ajustesSub}
-          onSub={setAjustesSub}
+          onSub={onAjustesSub}
           onCommit={onImportCommit}
           dismissed={dismissedAsks}
           onDismiss={(k) => setDismissedAsks((d) => [...d, k])}
@@ -440,7 +490,7 @@ export function App() {
     } else if (screen === 'stats') {
       body = <Stats key={statsAt ? `${statsAt.mode}|${statsAt.from}` : 'now'} txns={data.txns} settings={data.settings} today={today} initial={statsAt} />;
     } else if (screen === 'historico') {
-      body = <Historico txns={data.txns} settings={data.settings} coverage={data.coverage} today={today} onOpen={openCycleStats} />;
+      body = <Historico txns={data.txns} settings={data.settings} coverage={data.coverage} today={today} onOpen={openCycleStats} focus={histFocus} />;
     } else if (screen === 'importar') {
       body = <Importar state={importState!} rates={data.rates} onCommit={onImportCommit} />;
     }
@@ -466,6 +516,7 @@ export function App() {
               rules={data.rules}
               bills={data.settings.bills}
               cycleStart={entryCycleStart}
+              txns={data.txns}
               needsConsent={!ocrOk}
               onPickFiles={pickFiles}
               onSave={onSave}
@@ -476,6 +527,17 @@ export function App() {
           )}
           {classifying && data && (
             <ClassifyOutflows txns={data.txns} settings={data.settings} onSave={onClassify} onClose={() => setClassifying(false)} />
+          )}
+          {billDue && data && importState && (
+            <BillPaid
+              txns={data.txns}
+              settings={data.settings}
+              due={billDue}
+              today={today}
+              // mesmo caminho de Ajustes/Importar: uma gravação, só o que mudou, e recusa se os dados mudaram no meio
+              onSave={(next) => onImportCommit(importState, { ...importState, txns: next.txns, settings: next.settings })}
+              onClose={() => setBillDue(null)}
+            />
           )}
           {toast && <div key={toast.n} class="toast glass" role="status">{toast.text}</div>}
         </div>

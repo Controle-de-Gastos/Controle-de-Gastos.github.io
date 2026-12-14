@@ -1,7 +1,7 @@
 import type { Txn } from './model';
 import { addDays, dayOf, daysBetween } from './dates';
 import { spentVariable, cycles } from './budget';
-import { versionAt, type Settings } from './settings';
+import { flexibleIds, versionAt, type Settings } from './settings';
 
 export interface Stats {
   total: number;
@@ -40,9 +40,11 @@ export function statsFor(range: { from: string; to: string }, txns: Txn[], budge
   const inRange = txns.filter((t) => { const d = dayOf(t.at); return d >= range.from && d <= range.to; });
 
   // O previsto de cada conta é consumido ao longo do tempo: o gasto do dia é a diferença do acumulado.
+  // Conta cujo pagamento pode ser maior nunca tem excesso (como na Hoje).
+  const flexible = flexibleIds(s);
   const cumulative = days.map((day, i) => ({
     day,
-    spent: spentVariable(inRange, range.from, day, planned),
+    spent: spentVariable(inRange, range.from, day, planned, flexible),
     ideal: Math.round((budget * (i + 1)) / n),
   }));
   const byDay = cumulative.map((c, i) => ({ day: c.day, spent: c.spent - (i ? cumulative[i - 1].spent : 0) }));

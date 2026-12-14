@@ -9,7 +9,7 @@ import { learnRule, type Rule } from '../src/core/rules';
 import type { KnownRate } from '../src/core/fx';
 import type { Txn } from '../src/core/model';
 import type { FixedBill } from '../src/core/settings';
-import { buildEntry, initialForm, reviewFields, unreadNotice } from '../src/ui/entryForm';
+import { buildEntry, canFlip, initialForm, isTransfer, reviewFields, reviewMessage, unreadNotice } from '../src/ui/entryForm';
 import { createVault } from '../src/data/vault';
 import { openDb } from '../src/data/db';
 import { loadRates, saveEntry, saveRate } from '../src/data/entries';
@@ -120,6 +120,17 @@ describe('folha: contas, conferência, valor completado e regras aprendidas', ()
     expect(buildEntry(d, { ...form, value: '18,50' }, []).txn!.flags).not.toContain('manual');
   });
 
+  it('valor do topo ilegível (OCR): campo vazio e destacado, R$ exato já lido; sem o valor não salva', () => {
+    const d = receipt('iphone-card-aero-badgroup.txt');
+    const form = initialForm(d, NOW, []);
+    expect(form).toMatchObject({ value: '', currency: 'CLP', exactBrl: '94,32' });
+    expect(reviewFields(d)).toContain('value');
+    expect(Math.abs(buildEntry(d, form, []).txn!.amount)).toBe(0);   // a folha só libera "Salvar" com valor ≠ 0
+    const typed = buildEntry(d, { ...form, value: '16.213,45' }, []).txn!;
+    expect(typed).toMatchObject({ kind: 'card', amount: -1621345, currency: 'CLP', brl: -9432, brlSource: 'exact' });
+    expect(typed.flags).not.toContain('manual');
+  });
+
   it('a categoria vem das regras aprendidas; corrigir a categoria cria (ou troca) a regra', () => {
     const d = voice('gastei 18.000 CLP no uber');
     const rule: Rule = { id: 'r1', match: { merchant: 'Uber' }, set: { category: 'Viagem' }, createdAt: '2026-12-01T10:00' };
@@ -151,10 +162,11 @@ describe('folha: contas, conferência, valor completado e regras aprendidas', ()
     db.close();
   });
 
-  it('aviso dos arquivos não reconhecidos', () => {
-    expect(unreadNotice(1, 3)).toBe('1 de 3 arquivos não foi reconhecido.');
-    expect(unreadNotice(2, 3)).toBe('2 de 3 arquivos não foram reconhecidos.');
-    expect(unreadNotice(0, 3)).toBeNull();
+  it('aviso dos arquivos não reconhecidos diz quais (pela posição), para tentar de novo', () => {
+    expect(unreadNotice([1], 3)).toBe('Não li 1 de 3: o 2º.');
+    expect(unreadNotice([1, 3], 5)).toBe('Não li 2 de 5: o 2º e o 4º.');
+    expect(unreadNotice([4, 0, 2], 5)).toBe('Não li 3 de 5: o 1º, o 3º e o 5º.');
+    expect(unreadNotice([], 3)).toBeNull();
   });
 
   it('CPF/CNPJ (mesmo parcial ou mascarado) sai de qualquer parte do nome', () => {
@@ -166,5 +178,48 @@ describe('folha: contas, conferência, valor completado e regras aprendidas', ()
     expect(cleanCounterparty('PESSOA A 12345678900')).toBe('PESSOA A');
     expect(cleanCounterparty('99 TAXIS')).toBe('99 TAXIS');
     expect(cleanCounterparty('LOJA 123')).toBe('LOJA 123');
+  });
+});
+
+describe('compra ou estorno no cartão (sinal perdido pelo OCR)', () => {
+  const unsigned = () => parseReceipt(read('refund-clp.txt').replace('+4.490,00 CLP', '4.490,00 CLP'))!;
+
+  it('o parser marca valor e direção quando o sinal sumiu e a tela não diz se é compra', () => {
+    const d = unsigned();
+    expect(d).toMatchObject({ type: 'card', amount: -449000 });
+    expect(d.lowConfidence).toEqual(expect.arrayContaining(['amount', 'direction']));
+    expect(reviewFields(d)).toEqual(['value']);
+    expect(reviewMessage(d, reviewFields(d))).toMatch(/compra ou estorno/);
+    // tela de compra normal: sem dúvida de direção
+    expect(receipt('iphone-card-nosign.txt').lowConfidence).not.toContain('direction');
+  });
+
+  it('a folha deixa trocar compra ↔ estorno no cartão; "Para quem/De quem" só em transferências', () => {
+    expect(canFlip(unsigned())).toBe(true);
+    expect(canFlip(receipt('refund-clp.txt'))).toBe(true);
+    expect(canFlip(receipt('bill.txt'))).toBe(false);
+    expect(isTransfer(receipt('refund-clp.txt'))).toBe(false);
+    expect(isTransfer(receipt('p2p.txt'))).toBe(true);
+  });
+
+  it('compra virada em estorno: valor e R$ positivos, tipo estorno, taxa do comprovante mantida', () => {
+    const d: ReceiptDraft = { ...receipt('card-aero-main.txt'), perBrl: 171.88, lowConfidence: ['amount', 'direction'] };
+    const form = initialForm(d, NOW, []);
+    expect(form.outgoing).toBe(true);
+    const out = buildEntry(d, form, []).txn!;
+    expect(out).toMatchObject({ kind: 'card', amount: -1621345, brl: -9432, brlSource: 'exact', rate: 171.88, budgetClass: 'variable' });
+    const back = buildEntry(d, { ...form, outgoing: false }, []).txn!;
+    expect(back).toMatchObject({ kind: 'cardReversal', amount: 1621345, brl: 9432, brlSource: 'exact', rate: 171.88, budgetClass: 'variable' });
+    // sem R$ exato: a estimativa segue o sinal do estorno
+    const est = buildEntry(d, { ...form, outgoing: false, exactBrl: '' }, known).txn!;
+    expect(est.amount).toBe(1621345);
+    expect(est.brl).toBeGreaterThan(0);
+  });
+
+  it('estorno virado em compra', () => {
+    const d = receipt('refund-clp.txt');
+    const form = initialForm(d, NOW, known);
+    expect(form.outgoing).toBe(false);
+    expect(buildEntry(d, { ...form, outgoing: true }, known).txn).toMatchObject({ kind: 'card', amount: -449000 });
   });
 });

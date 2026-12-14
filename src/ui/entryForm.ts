@@ -8,6 +8,7 @@ import { formatBRL, formatCLP, formatUSD, parseNumberPtBr, toMinor } from '../co
 import { dayOf } from '../core/dates';
 import { applyRules, ruleFromCorrection, type Rule } from '../core/rules';
 import type { FixedBill } from '../core/settings';
+import { matchFixedBills } from '../core/recurring';
 import { needsMarket } from '../core/estimate';
 
 export type Draft = VoiceDraft | ReceiptDraft;
@@ -31,7 +32,8 @@ export interface EntryForm {
 
 /** O que a folha usa além do rascunho: regras aprendidas, contas fixas e o "agora" (data da regra nova). */
 /** `cycleStart`: início do ciclo que contém um dia (`cycleStartOf`), para o valor de conta com histórico. */
-export interface EntryContext { rules?: Rule[]; bills?: FixedBill[]; now?: string; cycleStart?: (day: string) => string }
+/** `txns`: lançamentos já gravados, para o reconhecimento não ligar um segundo pagamento pelo nome à conta no mesmo ciclo. */
+export interface EntryContext { rules?: Rule[]; bills?: FixedBill[]; now?: string; cycleStart?: (day: string) => string; txns?: Txn[] }
 
 const INBOUND: ReadonlySet<ReceiptType> = new Set<ReceiptType>(['cardRefund', 'pixIn', 'pixReturn', 'p2pIn']);
 const FLIP: Partial<Record<ReceiptType, ReceiptType>> = {
@@ -39,13 +41,31 @@ const FLIP: Partial<Record<ReceiptType, ReceiptType>> = {
 };
 const TRANSFERS: ReadonlySet<ReceiptType> = new Set<ReceiptType>(['p2pOut', 'p2pIn', 'pixOut', 'pixIn']);
 const LOW_TO_FIELD: Record<string, ReviewField> = {
-  amount: 'value', currency: 'value', clpTotal: 'value', clpOriginal: 'value', clpFee: 'value',
+  amount: 'value', currency: 'value', clpTotal: 'value', clpOriginal: 'value', clpFee: 'value', direction: 'value',
   brl: 'brl', perBrl: 'rate', at: 'at', merchantRaw: 'name', counterparty: 'name',
 };
+const CARD: ReadonlySet<ReceiptType> = new Set<ReceiptType>(['card', 'cardRefund']);
 
 export const isReceipt = (d: Draft): d is ReceiptDraft => 'type' in d;
-/** Transferência (PIX ou AstroPay): a folha deixa trocar entre saída e entrada (o PDF não diz a direção). */
-export const canFlip = (d: Draft) => isReceipt(d) && TRANSFERS.has(d.type);
+/** Transferência (PIX ou AstroPay): o nome é de uma pessoa ("Para quem"/"De quem"). */
+export const isTransfer = (d: Draft) => isReceipt(d) && TRANSFERS.has(d.type);
+/**
+ * A folha deixa trocar a direção: transferência (saída ↔ entrada; o PDF não diz a direção) e cartão (compra ↔
+ * estorno; o OCR às vezes perde o sinal do valor).
+ */
+export const canFlip = (d: Draft) => isReceipt(d) && (TRANSFERS.has(d.type) || CARD.has(d.type));
+/** Comprovante de cartão: a troca de direção é compra ↔ estorno. */
+export const isCardReceipt = (d: Draft) => isReceipt(d) && CARD.has(d.type);
+
+const REVIEW_OTHER = 'Parte do comprovante foi lida com dúvida. Confira a imagem e toque em "Conferi".';
+const REVIEW_FIELDS = 'Alguns campos podem ter sido lidos errado. Confira os destacados.';
+const REVIEW_DIRECTION = 'O sinal do valor não saiu na leitura. Confira o valor e se foi compra ou estorno.';
+
+/** Texto do aviso de conferência de um comprovante (o falado ambíguo tem os seus, na folha). */
+export function reviewMessage(d: Draft, pending: ReviewField[]): string {
+  if (isReceipt(d) && d.lowConfidence.includes('direction') && pending.includes('value')) return REVIEW_DIRECTION;
+  return pending.every((f) => f === 'other') ? REVIEW_OTHER : REVIEW_FIELDS;
+}
 
 /** minor → texto do campo: "18.000", "18,50", "16.213,45". */
 export function minorToInput(minor: number): string {
@@ -82,6 +102,8 @@ export function initialForm(d: Draft, now: string, known: KnownRate[]): EntryFor
  * Lançamento a partir do formulário, pela mesma regra de draftToTxn, com a categoria das regras aprendidas.
  * Categoria, classe, conta fixa, valor ou moeda diferentes da sugestão marcam 'manual' (regras e conciliação não
  * mexem mais neles); completar o valor que não foi lido não conta. Trocar a categoria devolve a regra aprendida.
+ * Depois das regras, o lançamento é reconhecido como conta fixa como na importação (nome de quem recebe, valor e dia);
+ * a conta escolhida na folha vence, e "nenhuma" volta à classe de antes do reconhecimento. Fora de 'fixed', sem conta.
  */
 export function buildEntry(d: Draft, form: EntryForm, known: KnownRate[], ctx: EntryContext = {}): { txn: Txn | null; rate?: KnownRate; notice?: string; rule?: Rule } {
   const value = inputToMinor(form.value) ?? 0;
@@ -109,7 +131,8 @@ export function buildEntry(d: Draft, form: EntryForm, known: KnownRate[], ctx: E
   }
   if (!res.txn) return res;
   const bills = ctx.bills ?? [];
-  const t = applyRules([res.txn], ctx.rules ?? [], bills, ctx.cycleStart)[0];
+  const ruled = applyRules([res.txn], ctx.rules ?? [], bills, ctx.cycleStart)[0];
+  const t = matchFixedBills([ruled], bills, ctx.cycleStart, ctx.txns)[0];
 
   const out: Txn = { ...t };
   const name = form.name.trim();
@@ -120,12 +143,14 @@ export function buildEntry(d: Draft, form: EntryForm, known: KnownRate[], ctx: E
   const category = form.category === undefined ? t.category : form.category ?? undefined;
   if (category) out.category = category;
   else delete out.category;
-  out.budgetClass = form.budgetClass ?? t.budgetClass;
+  const autoLinked = !!t.fixedBillId && !ruled.fixedBillId;
+  out.budgetClass = form.budgetClass ?? (form.fixedBillId === null && autoLinked ? ruled.budgetClass : t.budgetClass);
   const bill = form.fixedBillId ? bills.find((b) => b.id === form.fixedBillId && !b.aggregate) : undefined;
   if (bill) {
     out.fixedBillId = bill.id;
     out.budgetClass = 'fixed';
   } else if (form.fixedBillId !== undefined) delete out.fixedBillId;
+  if (out.budgetClass !== 'fixed') delete out.fixedBillId;
   const categoryChanged = form.category !== undefined && category !== t.category;
   const manual =
     categoryChanged ||
@@ -154,10 +179,15 @@ export function needsMarketRate(day: string, currency: Currency, known: KnownRat
   return currency !== 'BRL' && needsMarket(day, currency, known);
 }
 
-/** "1 de 3 arquivos não foi reconhecido." quando parte das imagens/PDFs escolhidos não virou comprovante. */
-export function unreadNotice(unread: number, total: number): string | null {
-  if (unread <= 0) return null;
-  return unread === 1 ? `1 de ${total} arquivos não foi reconhecido.` : `${unread} de ${total} arquivos não foram reconhecidos.`;
+/**
+ * "Não li 2 de 5: o 2º e o 4º." quando parte das imagens/PDFs escolhidos não virou comprovante. `unread`: posições
+ * (a partir de 0, na ordem em que foram escolhidos) dos arquivos não lidos, para o dono saber quais mandar de novo.
+ */
+export function unreadNotice(unread: number[], total: number): string | null {
+  if (!unread.length) return null;
+  const pos = [...new Set(unread)].sort((a, b) => a - b).map((i) => `o ${i + 1}º`);
+  const list = pos.length === 1 ? pos[0] : `${pos.slice(0, -1).join(', ')} e ${pos.at(-1)}`;
+  return `Não li ${pos.length} de ${total}: ${list}.`;
 }
 
 /** "Registrado: R$ 18,50. Restam R$ 487,30 no ciclo, R$ 22,10 por dia." com os números de dayStatus depois de salvar. */

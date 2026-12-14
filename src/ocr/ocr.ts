@@ -1,6 +1,7 @@
 // OCR no aparelho (Tesseract.js, português + espanhol), carregado só na primeira leitura de comprovante.
 // Motor, worker e idiomas são servidos pelo próprio app (public/ocr/, copiados pelo vite.config): nada de CDN.
 import type { Worker } from 'tesseract.js';
+import { prepareForOcr } from './prep';
 
 const DIR = `${import.meta.env.BASE_URL}ocr`;
 /** Uma linha com valor e moeda ("-16.213,45 CLP", "BRL 456.70"): sem ela, a leitura perdeu o principal. */
@@ -41,13 +42,19 @@ async function read(w: Worker, image: File | Blob, psm: string): Promise<string>
 /** Texto reconhecido de uma imagem (ou página de PDF já renderizada). `onProgress`: 0…1 da leitura. */
 export async function recognize(file: File | Blob, onProgress: (p: number) => void): Promise<string> {
   const w = await getWorker();
+  // cinza e invertida (fundo escuro): nos prints e PDFs do AstroPay o número do topo sai certo mais vezes
+  const image = await prepareForOcr(file);
   onProgressNow = (p) => onProgress(p * 0.9);
   try {
-    const text = await read(w, file, AUTO);
+    const text = await read(w, image, AUTO);
     if (HAS_AMOUNT.test(text)) return text;
-    onProgressNow = (p) => onProgress(0.9 + p * 0.1);
-    const again = await read(w, file, COLUMN);
-    return HAS_AMOUNT.test(again) ? again : text;
+    onProgressNow = (p) => onProgress(0.9 + p * 0.05);
+    const again = await read(w, image, COLUMN);
+    if (HAS_AMOUNT.test(again)) return again;
+    if (image === file) return text;
+    onProgressNow = (p) => onProgress(0.95 + p * 0.05);
+    const original = await read(w, file, AUTO); // último recurso: a imagem como veio
+    return HAS_AMOUNT.test(original) ? original : text;
   } finally {
     onProgressNow = null;
   }

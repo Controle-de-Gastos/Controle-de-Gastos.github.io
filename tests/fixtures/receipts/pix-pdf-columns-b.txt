@@ -1,0 +1,52 @@
+Pagador
+
+Instituição
+
+Agência
+
+Conta
+
+ERE CNE
+
+Recebedor
+
+Instituição
+
+Agência
+
+Conta
+
+eCeRRICeNRPI)
+
+Tipo de transação
+
+Id da transação
+
+AstroPay
+
+Comprovante de pagamento
+
+08/12/26 - 14:38 hs
+
+BRL 382.14
+
+TITULAR TESTE
+Astro Instituição de Pagamento Ltda
+0001
+
+000000000
+
+--0000000--
+
+BANCO DIGITAL SA
+Banco Digital S.A.
+
+1
+
+000000000
+
+--.000.000/0001---
+
+PIX
+
+E00000000000000000000000bbbbbbbb

@@ -1,0 +1,14 @@
+/* Folha da conta fixa aberta pelo lembrete da Hoje: lista de pagamentos para escolher, no tema Noite v4. */
+.bp-list { display: flex; flex-direction: column; gap: 6px; max-height: 40dvh; overflow-y: auto; }
+.bp-item {
+  width: 100%; min-height: 48px; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 8px 14px; text-align: left; border-radius: 16px; color: var(--soft);
+  background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.08);
+}
+.bp-item.on { color: #fff; background: rgba(140,123,255,.22); border-color: rgba(140,123,255,.6); }
+.bp-item span { min-width: 0; }
+.bp-item b { display: block; font-weight: 500; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bp-item small { display: block; font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+.bp-item em { flex: none; font-style: normal; font-size: 13.5px; }
+.bp-or { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,.08); }
+.bp-or .btn-quiet { height: 46px; }

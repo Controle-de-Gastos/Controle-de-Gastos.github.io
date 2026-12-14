@@ -121,22 +121,42 @@ describe('hojeView: semana, últimos gastos e contas acima do previsto', () => {
     expect(v.week.days[5].value).toBe('1.235');
   });
 
-  it('últimos gastos: os 3 variáveis mais recentes, com valor, descrição e origem', () => {
+  it('últimos gastos: as 5 saídas mais recentes, com valor, descrição, origem e a classe quando não é variável', () => {
     const txns: Txn[] = [
       spend('2026-12-10', 600, 'a', { merchant: 'Padaria', source: 'statement' }),
       spend('2026-12-11', 2100, 'b', { merchant: 'Mercado', source: 'receipt' }),
       spend('2026-12-12', 3090, 'c', { merchant: 'Uber', currency: 'CLP', amount: -520000, brl: -3090, brlSource: 'estimate' }),
       spend('2026-12-12', 1500, 'd', { merchantRaw: 'LOJA X', at: '2026-12-12T18:00' }),
-      { ...spend('2026-12-12', 45000, 'e'), kind: 'bill', budgetClass: 'fixed' },
+      { ...spend('2026-12-12', 45000, 'e', { merchant: 'Luz', at: '2026-12-12T09:00' }), kind: 'bill', budgetClass: 'fixed', source: 'receipt' },
       { ...spend('2026-12-12', 9999, 'f'), budgetClass: 'ignore' },
+      { ...spend('2026-12-13', 45610, 'g', { merchantRaw: 'PIX PESSOA' }), source: 'statement', kind: 'pixOut', budgetClass: 'unclassified' },
+      { ...spend('2026-12-12', 180000, 'h'), amount: 180000, brl: 180000, kind: 'incomePix', budgetClass: 'income' },
     ];
     const v = hojeView(TODAY, txns, defaultSettings());
     expect(v.recent).toEqual([
-      { id: 'd', what: 'LOJA X', value: 'R$ 15,00', detail: null, source: 'voice' },
-      { id: 'c', what: 'Uber', value: '~R$ 30,90', detail: '5.200 CLP', source: 'voice' },
-      { id: 'b', what: 'Mercado', value: 'R$ 21,00', detail: null, source: 'receipt' },
+      { id: 'g', what: 'PIX PESSOA', value: 'R$ 456,10', detail: null, source: 'statement', tag: 'sem classe' },
+      { id: 'd', what: 'LOJA X', value: 'R$ 15,00', detail: null, source: 'voice', tag: null },
+      { id: 'c', what: 'Uber', value: '~R$ 30,90', detail: '5.200 CLP', source: 'voice', tag: null },
+      { id: 'e', what: 'Luz', value: 'R$ 450,00', detail: null, source: 'receipt', tag: 'conta fixa' },
+      { id: 'b', what: 'Mercado', value: 'R$ 21,00', detail: null, source: 'receipt', tag: null },
     ]);
     expect(hojeView(TODAY, [], defaultSettings()).recent).toEqual([]);
+  });
+
+  it('últimos gastos: no mesmo minuto, o registrado por último vem primeiro', () => {
+    const txns = [spend('2026-12-13', 100, 'p1'), spend('2026-12-13', 200, 'p2'), spend('2026-12-13', 300, 'p3')];
+    expect(hojeView(TODAY, txns, defaultSettings()).recent.map((r) => r.id)).toEqual(['p3', 'p2', 'p1']);
+  });
+
+  it('últimos gastos: fora ficam renda, "fora do orçamento", devolvidas, entradas e o que é depois de hoje', () => {
+    const txns: Txn[] = [
+      { ...spend('2026-12-12', 900, 'ign'), budgetClass: 'ignore' },
+      { ...spend('2026-12-12', 900, 'ret'), status: 'returned' },
+      { ...spend('2026-12-12', 900, 'in'), amount: 900, brl: 900 },
+      spend('2026-12-14', 900, 'fut'),
+      { ...spend('2026-12-11', 5000, 'sav'), budgetClass: 'savings' },
+    ];
+    expect(hojeView(TODAY, txns, defaultSettings()).recent.map((r) => [r.id, r.tag])).toEqual([['sav', 'guardar']]);
   });
 
   it('conta fixa paga acima do previsto aparece nos lembretes por 3 dias depois do pagamento', () => {

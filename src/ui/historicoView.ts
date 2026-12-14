@@ -1,7 +1,9 @@
 // O que a tela Histórico mostra, sem DOM: os ciclos do mais novo para o mais antigo, com o selo do resultado
 // (✅ dentro, ⚠️ até 10% acima, 🔴 mais de 10% acima — os limites do ritmo da Hoje), total, receitas e rendimento.
 // Um ciclo é "provisório" enquanto não terminou ou enquanto o extrato importado não cobre o ciclo inteiro.
-import type { Coverage, Txn } from '../core/model';
+import type { BudgetClass, Coverage, Source, Txn } from '../core/model';
+import { dayOf } from '../core/dates';
+import { newestFirst, txnValue, txnWhat } from './hojeView';
 import { formatBRL } from '../core/money';
 import type { Settings } from '../core/settings';
 import { cycles, plannedOf } from '../core/budget';
@@ -44,4 +46,30 @@ export function historicoView(today: string, txns: Txn[], s: Settings, coverage:
       unclassified: unclassifiedLine(unclassifiedIn(txns, c.start, to)),
     };
   });
+}
+
+/** Um lançamento do ciclo atual na lista do Histórico. `tag`: a classe (ou "Devolvida"). */
+export interface CycleEntry {
+  id: string; what: string; when: string; value: string; detail: string | null; source: Source; tag: string; inflow: boolean; returned: boolean;
+}
+
+const CLASS_TAG: Record<BudgetClass, string> = {
+  variable: 'Variável', fixed: 'Conta fixa', savings: 'Guardar', income: 'Renda', ignore: 'Fora do orçamento', unclassified: 'Sem classe',
+};
+
+/** Todos os lançamentos do ciclo atual até hoje (extrato, falado, comprovante, sem classe, renda, fora do orçamento,
+ *  devolvidos), do mais novo para o mais antigo. */
+export function cycleEntries(today: string, txns: Txn[], s: Settings): CycleEntry[] {
+  const cur = cycles(txns, s, today).find((c) => c.start <= today && today <= c.end);
+  if (!cur) return [];
+  return newestFirst(txns.filter((t) => { const d = dayOf(t.at); return d >= cur.start && d <= today; }))
+    .map((t) => {
+      const inflow = t.amount > 0, returned = t.status === 'returned';
+      const v = txnValue(t);
+      return {
+        id: t.id, what: txnWhat(t), when: `${short(dayOf(t.at))}, ${t.at.slice(11, 16)}`,
+        value: inflow ? `+${v.value}` : v.value, detail: v.detail, source: t.source,
+        tag: returned ? 'Devolvida' : CLASS_TAG[t.budgetClass], inflow, returned,
+      };
+    });
 }

@@ -12,6 +12,8 @@
   --font-ui: 'Sora Variable', -apple-system, 'Segoe UI', system-ui, sans-serif;
   --font-num: 'Geist Variable', 'Sora Variable', sans-serif;
   color-scheme: dark;
+  /* Quanto a janela termina antes do fim real da tela no app instalado do iPhone (viewport.ts); 0 no resto. */
+  --vb-gap: 0px;
 }
 
 /* Paletas do líquido: --s (status), --lt/--lm/--ld (topo/meio/fundo), --glow, --ink (texto sobre o líquido). */
@@ -80,9 +82,9 @@ button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
 
 /* App: telas com a barra de abas flutuante embaixo */
 .app { min-height: 100vh; min-height: 100dvh; }
-.with-tabs { padding-bottom: calc(100px + env(safe-area-inset-bottom)); }
+.with-tabs { padding-bottom: calc(100px + env(safe-area-inset-bottom) - var(--vb-gap)); }
 .tabbar {
-  position: fixed; left: 14px; right: 14px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 20;
+  position: fixed; left: 14px; right: 14px; bottom: calc(16px + env(safe-area-inset-bottom) - var(--vb-gap)); z-index: 20;
   max-width: 460px; margin: 0 auto; height: 60px; border-radius: 30px;
   display: flex; justify-content: space-around; align-items: center; background: rgba(18,22,48,.6);
 }

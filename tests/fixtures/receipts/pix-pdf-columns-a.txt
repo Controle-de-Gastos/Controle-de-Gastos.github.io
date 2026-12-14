@@ -1,0 +1,51 @@
+Pagador
+
+Instituição
+
+Agência
+
+Conta
+
+ERE CNE
+
+Recebedor
+
+Instituição
+
+Agência
+
+Conta
+
+eCeRRICeNRPI)
+
+Tipo de transação
+
+Id da transação
+
+AstroPay
+
+Comprovante de pagamento
+
+08/12/26 - 14:35 hs
+
+BRL 178.73
+
+TITULAR TESTE
+Astro Instituição de Pagamento Ltda
+0001
+
+000000000
+
+--0000000--
+
+FACULDADE EXEMPLO LTDA
+BANCO EXEMPLO (BRASIL) S.A.
+0000
+
+000000000000
+
+--0000000000--
+
+PIX
+
+E00000000000000000000000aaaaaaaa

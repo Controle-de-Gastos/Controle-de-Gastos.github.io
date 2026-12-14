@@ -1,7 +1,7 @@
 import type { BudgetClass, Kind, Txn } from './model';
 import { dayOf } from './dates';
 import { normalizeMerchant } from './merchant';
-import { amountAt, type FixedBill } from './settings';
+import { amountAt, amountFits, billInCycle, payeeHit, type FixedBill } from './settings';
 import { brlMinor, dayDistance, withinPct } from './tolerance';
 
 export interface Rule {
@@ -29,10 +29,14 @@ export function ruleMatches(r: Rule, t: Txn): boolean {
 
 /**
  * Aplica as regras na ordem. Nunca altera linha 'manual', nem de renda ('income') ou neutra ('ignore').
- * Uma regra com `fixedBillId` só liga se a conta existir em `bills` e o valor estiver a ±15% do previsto.
- * `cycleStart`: início do ciclo que contém um dia (`cycleStartOf`): o valor de uma conta com histórico é o daquele ciclo.
+ * Uma regra com `fixedBillId` só liga se a conta existir em `bills` e o valor estiver a ±15% do previsto (qualquer
+ * valor se a saída traz o nome de quem recebe a conta).
+ * `cycleStartFn`: início do ciclo que contém um dia (`cycleStartOf`): o valor de uma conta com histórico é o daquele
+ * ciclo, e a conta precisa valer nele (`billInCycle`): sem previsto no ciclo, o pagamento não seria contado em lugar
+ * nenhum. Sem ela (testes antigos), cada dia vale por si e não há essa verificação.
  */
-export function applyRules(txns: Txn[], rules: Rule[], bills: FixedBill[] = [], cycleStart: (day: string) => string = (d) => d): Txn[] {
+export function applyRules(txns: Txn[], rules: Rule[], bills: FixedBill[] = [], cycleStartFn?: (day: string) => string): Txn[] {
+  const cycleStart = cycleStartFn ?? ((d: string) => d);
   return txns.map((t) => {
     if (t.flags.includes('manual') || t.budgetClass === 'income' || t.budgetClass === 'ignore') return t;
     let out = t;
@@ -41,7 +45,10 @@ export function applyRules(txns: Txn[], rules: Rule[], bills: FixedBill[] = [], 
       const { category, budgetClass, fixedBillId } = r.set;
       const bill = fixedBillId !== undefined ? bills.find((b) => b.id === fixedBillId && !b.aggregate) : undefined;
       const v = brlMinor(t);
-      const linkOk = bill !== undefined && v !== undefined && withinPct(Math.abs(v), amountAt(bill, cycleStart(dayOf(t.at))));
+      const start = cycleStart(dayOf(t.at));
+      // a conta vale no ciclo do pagamento; com o nome de quem recebe, qualquer valor; sem ele, ±15%
+      const linkOk = bill !== undefined && v !== undefined && (!cycleStartFn || billInCycle(bill, start)) &&
+        (payeeHit(bill, t) > 0 || amountFits(bill, Math.abs(v), amountAt(bill, start)));
       // vínculo que falhou não deixa a linha virar 'fixed'
       const classOk = budgetClass !== undefined && !(fixedBillId !== undefined && !linkOk && budgetClass === 'fixed');
       out = {

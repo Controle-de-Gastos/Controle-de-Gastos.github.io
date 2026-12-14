@@ -1,9 +1,11 @@
 // Histórico: os ciclos do mais novo para o mais antigo, com selo ✅/⚠️/🔴 (ou "Provisório" enquanto o extrato não
-// cobre o ciclo inteiro), total, receitas e rendimento. Tocar num ciclo abre as estatísticas dele.
-import { useMemo } from 'preact/hooks';
+// cobre o ciclo inteiro), total, receitas e rendimento; tocar num ciclo abre as estatísticas dele. Embaixo, todos os
+// lançamentos do ciclo atual (extrato, falado, comprovante, sem classe…): o "Ver todos" da Hoje abre direto ali.
+import { useLayoutEffect, useMemo, useRef } from 'preact/hooks';
 import type { Coverage, Txn } from '../../core/model';
 import type { Settings } from '../../core/settings';
-import { historicoView } from '../historicoView';
+import { cycleEntries, historicoView } from '../historicoView';
+import { SourceIcon } from '../SourceIcon';
 import './Historico.css';
 
 interface Props {
@@ -12,10 +14,17 @@ interface Props {
   coverage: Coverage[];
   today: string;
   onOpen(cycleStart: string): void;
+  /** Abre já na lista de lançamentos do ciclo (o "Ver todos" da Hoje). */
+  focus?: 'entries';
 }
 
-export function Historico({ txns, settings, coverage, today, onOpen }: Props) {
+export function Historico({ txns, settings, coverage, today, onOpen, focus }: Props) {
   const rows = useMemo(() => historicoView(today, txns, settings, coverage), [today, txns, settings, coverage]);
+  const entries = useMemo(() => cycleEntries(today, txns, settings), [today, txns, settings]);
+  const list = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    if (focus === 'entries') list.current?.scrollIntoView({ block: 'start' });
+  }, [focus]);
   return (
     <div class="screen with-tabs hi">
       <h1>Histórico</h1>
@@ -37,6 +46,21 @@ export function Historico({ txns, settings, coverage, today, onOpen }: Props) {
         ))}
       </ul>
       <p class="note hi-hint">✅ dentro do orçamento · ⚠️ até 10% acima · 🔴 mais de 10% acima. Provisório: o extrato ainda não cobre o ciclo inteiro.</p>
+
+      <section class="hi-entries" ref={list} aria-labelledby="hi-entries-h">
+        <h2 id="hi-entries-h">Lançamentos deste ciclo{entries.length > 0 && <small> · {entries.length}</small>}</h2>
+        {entries.length ? (
+          <ul class="list card">
+            {entries.map((e) => (
+              <li key={e.id} class={`hi-entry${e.returned ? ' ret' : ''}`}>
+                <SourceIcon source={e.source} />
+                <span class="what"><b>{e.what}</b><small class={e.tag === 'Sem classe' ? 'unc' : ''}>{e.when} · {e.tag}</small></span>
+                <span class={`val tab-num${e.inflow ? ' in' : ''}`}>{e.value}{e.detail && <small>{e.detail}</small>}</span>
+              </li>
+            ))}
+          </ul>
+        ) : <p class="note card">Nenhum lançamento neste ciclo ainda.</p>}
+      </section>
     </div>
   );
 }

@@ -1,14 +1,14 @@
 // Tela Hoje (maquete noite-v4c.html): ciclo, chip de ritmo, a bolha com "Pode gastar hoje", linha de ritmo,
 // "Falar gasto"/"Comprovante", a semana em bolhinhas e os lembretes de contas fixas.
 // Durante a transição do bloqueio (reveal), entra em sequência e a bolha assume o lugar da esfera.
-import type { JSX } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Orb } from '../Orb';
 import { useReducedMotion } from '../motion';
-import { moneyParts, type HojeError, type HojeView, type RecentSpend } from '../hojeView';
+import { moneyParts, type BillDue, type HojeError, type HojeView, type RecentSpend } from '../hojeView';
 import type { OrbRect, Reveal } from '../reveal';
 import { orbRectFromBox } from '../stageFit';
-import type { Source } from '../../core/model';
+import { SourceIcon } from '../SourceIcon';
+import { lineDry, splitRest } from '../orbText';
 import './Hoje.css';
 
 const COUNT_MS = 800;
@@ -29,6 +29,10 @@ interface Props {
   /** Lembrete de backup (backupReminder) e o atalho para Ajustes › Backup. */
   backup?: string | null;
   onBackup?(): void;
+  /** "Ver todos" dos últimos gastos: abre o Histórico na lista do ciclo. */
+  onAllEntries?(): void;
+  /** Toque no lembrete de uma conta: abre a folha dela (ligar a um pagamento / marcar como paga). */
+  onBill?(b: BillDue): void;
 }
 
 /** Caixa de layout do elemento na tela pela cadeia offsetLeft/offsetTop: ignora as transformações da entrada. */
@@ -41,23 +45,19 @@ function layoutRect(el: HTMLElement): OrbRect {
   return orbRectFromBox(x - scrollX, y - scrollY, el.offsetWidth);
 }
 
-const SOURCE: Record<Source, string> = { statement: 'Extrato', voice: 'Falado', receipt: 'Comprovante' };
-const SOURCE_ICON: Record<Source, JSX.Element> = {
-  statement: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M5 4h14v16H5z" /><path d="M8 9h8M8 13h8M8 17h5" /></svg>,
-  voice: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /></svg>,
-  receipt: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h8l4.5 4.5v12.5H6z" /><path d="M14 3.5V8h4.5M9 12.5h6M9 16h4" /></svg>,
-};
-
-function Recent({ items }: { items: RecentSpend[] }) {
+function Recent({ items, onAll }: { items: RecentSpend[]; onAll?(): void }) {
   if (!items.length) return null;
   return (
     <section class="hj-recent" aria-label="Últimos gastos">
-      <div class="hj-recent-h">Últimos gastos</div>
+      <div class="hj-recent-h">
+        <span>Últimos gastos</span>
+        {onAll && <button type="button" class="hj-all" onClick={onAll}>Ver todos</button>}
+      </div>
       <ul>
         {items.map((r) => (
           <li key={r.id}>
-            <span class="src" role="img" aria-label={SOURCE[r.source]} title={SOURCE[r.source]}>{SOURCE_ICON[r.source]}</span>
-            <span class="what">{r.what}</span>
+            <SourceIcon source={r.source} />
+            <span class="what">{r.what}{r.tag && <small class={r.tag === 'sem classe' ? 'unc' : ''}>{r.tag}</small>}</span>
             <span class="val tab-num">{r.detail && <small>{r.detail} · </small>}{r.value}</span>
           </li>
         ))}
@@ -105,12 +105,21 @@ function useCountUp(target: number, step: Reveal['step'], reduce: boolean): numb
   return shown ?? target;
 }
 
-export function Hoje({ view: result, reveal, onFalar, onComprovante, onOrbLayout, splash, onClassify, backup, onBackup }: Props) {
+/** O valor grande da bolha. Componente próprio: a contagem re-renderiza só ele a cada quadro, não a tela toda. */
+function Money({ target, step, reduce, dry }: { target: number; step: Reveal['step']; reduce: boolean; dry: boolean }) {
+  const value = moneyParts(useCountUp(target, step, reduce));
+  const long = moneyParts(target).int.length > 3; // pelo valor final: a altura não muda no meio da contagem
+  return (
+    <span class={`money${long ? ' long' : ''}${dry ? ' dry' : ''}`}><span class="c">R$</span><span class="i">{value.int}</span><span class="f">{value.frac}</span></span>
+  );
+}
+
+export function Hoje({ view: result, reveal, onFalar, onComprovante, onOrbLayout, splash, onClassify, backup, onBackup, onAllEntries, onBill }: Props) {
   const reduce = useReducedMotion();
   const orbBox = useRef<HTMLDivElement | null>(null);
   const error = 'error' in result ? result.error : null;
   const allowance = 'error' in result ? 0 : result.allowance;
-  const value = moneyParts(useCountUp(allowance, reveal.step, reduce));
+  const longMoney = moneyParts(allowance).int.length > 3;
   const layoutRef = useRef(onOrbLayout);
   layoutRef.current = onOrbLayout;
 
@@ -142,6 +151,28 @@ export function Hoje({ view: result, reveal, onFalar, onComprovante, onOrbLayout
     box.style.transform = '';
   }, [reveal.step]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Texto sobre a bolha: cada linha que não fica inteira dentro do líquido usa o texto claro (nunca escuro no escuro).
+  const txt = useRef<HTMLDivElement | null>(null);
+  const fraction = 'error' in result ? 0 : result.fraction;
+  const restLine = 'error' in result ? '' : result.restLine;
+  const [dry, setDry] = useState<string>('kms'); // linhas secas: k (título), m (valor), s (restante)
+  useLayoutEffect(() => {
+    const measure = () => {
+      const box = txt.current, orb = box?.parentElement;
+      if (!box || !orb || orb.offsetWidth === 0) return;
+      const size = orb.offsetWidth;
+      const [k, m, s] = Array.from(box.children) as HTMLElement[];
+      const flags = ([['k', k], ['m', m], ['s', s]] as const)
+        .filter(([, el]) => el && lineDry(box.offsetTop + el.offsetTop, fraction, size))
+        .map(([n]) => n).join('');
+      setDry((d) => (d === flags ? d : flags));
+    };
+    measure();
+    void document.fonts?.ready.then(measure);
+    addEventListener('resize', measure);
+    return () => removeEventListener('resize', measure);
+  }, [fraction, restLine, longMoney, error]);
+
   if (error !== null || 'error' in result) {
     return (
       <div class="hj">
@@ -171,10 +202,10 @@ export function Hoje({ view: result, reveal, onFalar, onComprovante, onOrbLayout
           <div class="hj-halo" />
           <div class="hj-orb" ref={orbBox}>
             <Orb fraction={view.fraction} active={orbOn} enter={reveal.step === 'orb'} splash={splash} label={`Bolha de orçamento: restam ${pct}%`}>
-              <div class="orb-txt">
-                <span class="k">Pode gastar hoje</span>
-                <span class="money"><span class="c">R$</span><span class="i">{value.int}</span><span class="f">{value.frac}</span></span>
-                <span class="s">{view.restLine}</span>
+              <div class="orb-txt" ref={txt}>
+                <span class={`k${dry.includes('k') ? ' dry' : ''}`}>Pode gastar hoje</span>
+                <Money target={allowance} step={reveal.step} reduce={reduce} dry={dry.includes('m')} />
+                <span class={`s${dry.includes('s') ? ' dry' : ''}`}>{splitRest(view.restLine).map((part, i) => <span key={i}>{i > 0 && ' '}<span class="nw">{part}</span></span>)}</span>
               </div>
             </Orb>
           </div>
@@ -184,7 +215,7 @@ export function Hoje({ view: result, reveal, onFalar, onComprovante, onOrbLayout
 
         <Actions onFalar={onFalar} onComprovante={onComprovante} cls="rv-3" />
 
-        <div class="rv-4">
+        <div class="hj-more rv-4">
           <section class="hj-wk" aria-label="Esta semana">
             <div class="week-h"><span>Esta semana</span><b class={view.week.over ? 'over' : 'ok'}>{view.week.text}</b></div>
             <div class="days">
@@ -197,9 +228,16 @@ export function Hoje({ view: result, reveal, onFalar, onComprovante, onOrbLayout
               ))}
             </div>
           </section>
-          {view.reminders.map((r) => (
-            <div key={r.strong} class="remind"><i /><span><b>{r.strong}</b>{r.rest}</span></div>
-          ))}
+          {view.reminders.map((r, i) => {
+            const bill = view.reminderBills[i];
+            return bill && onBill ? (
+              <button key={r.strong} type="button" class="remind hj-remind-b" aria-haspopup="dialog" onClick={() => onBill(bill)}>
+                <i /><span><b>{r.strong}</b>{r.rest}</span><em aria-hidden="true">›</em>
+              </button>
+            ) : (
+              <div key={r.strong} class="remind"><i /><span><b>{r.strong}</b>{r.rest}</span></div>
+            );
+          })}
           {view.unclassified && (
             <div class="remind hj-unc"><i /><span>{view.unclassified}</span>
               <button type="button" class="hj-link" onClick={onClassify}>Classificar</button>
@@ -210,7 +248,7 @@ export function Hoje({ view: result, reveal, onFalar, onComprovante, onOrbLayout
               <button type="button" class="hj-link" onClick={onBackup}>Fazer backup</button>
             </div>
           )}
-          <Recent items={view.recent} />
+          <Recent items={view.recent} onAll={onAllEntries} />
           {view.invite && <div class="hj-invite">{view.invite}</div>}
         </div>
       </div>

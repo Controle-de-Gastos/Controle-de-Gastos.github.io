@@ -1,6 +1,6 @@
 import type { Txn } from './model';
 import { addDays, dayOf, daysBetween, weekdayMon0 } from './dates';
-import { settingsForCycle, versionAt, type Settings } from './settings';
+import { flexibleIds, settingsForCycle, versionAt, type Settings } from './settings';
 
 export interface Cycle { start: string; end: string; days: number; budget: number }   // end inclusivo
 export interface Week { start: string; end: string; budget: number; spent: number }
@@ -107,13 +107,16 @@ export function cycleStartOf(txns: Txn[], s: Settings): (day: string) => string 
 /**
  * Gasto por dia que sai do variável: lançamentos variáveis + excesso de conta fixa acima do previsto
  * (spec §5.4b). O previsto de cada conta vale uma vez por ciclo: parcelas consomem o mesmo saldo.
+ * `flexible`: contas cujo pagamento pode ser maior (o resto já está em outras contas): nunca há excesso.
  */
-function spentByDayIn(txns: Txn[], from: string, to: string, planned: Record<string, number>): Record<string, number> {
-  return consume(txns, from, to, planned).byDay;
+function spentByDayIn(txns: Txn[], from: string, to: string, planned: Record<string, number>, flexible: ReadonlySet<string> = NONE): Record<string, number> {
+  return consume(txns, from, to, planned, flexible).byDay;
 }
 
+const NONE: ReadonlySet<string> = new Set();
+
 /** O gasto por dia e o previsto que sobra de cada conta depois de [from, to]. */
-function consume(txns: Txn[], from: string, to: string, planned: Record<string, number>): { byDay: Record<string, number>; left: Record<string, number> } {
+function consume(txns: Txn[], from: string, to: string, planned: Record<string, number>, flexible: ReadonlySet<string> = NONE): { byDay: Record<string, number>; left: Record<string, number> } {
   const out: Record<string, number> = {};
   const allowance = { ...planned };
   const add = (d: string, v: number) => { if (v !== 0) out[d] = (out[d] ?? 0) + v; };
@@ -126,7 +129,9 @@ function consume(txns: Txn[], from: string, to: string, planned: Record<string, 
     else if (t.budgetClass === 'fixed' && t.fixedBillId && t.fixedBillId in allowance && minor < 0) {
       const used = Math.min(-minor, allowance[t.fixedBillId]);
       allowance[t.fixedBillId] -= used;
-      add(d, -minor - used);
+      // "pode ser maior": o resto do pagamento que usou o previsto já está em outras contas; um pagamento a mais no
+      // ciclo (previsto já usado) conta inteiro
+      if (!flexible.has(t.fixedBillId) || used === 0) add(d, -minor - used);
     }
   }
   for (const d of Object.keys(out)) if (out[d] === 0) delete out[d];
@@ -137,16 +142,19 @@ function consume(txns: Txn[], from: string, to: string, planned: Record<string, 
  * Previsto de cada conta que ainda resta no início de `from` (o que já foi pago no ciclo antes dele consome o previsto,
  * pela mesma conta de `spentVariable`): um período no meio do ciclo mostra o mesmo excesso que o ciclo mostra.
  */
-export function plannedLeft(planned: Record<string, number>, txns: Txn[], cycleStart: string, from: string): Record<string, number> {
-  return from > cycleStart ? consume(txns, cycleStart, addDays(from, -1), planned).left : { ...planned };
+export function plannedLeft(planned: Record<string, number>, txns: Txn[], cycleStart: string, from: string, flexible: ReadonlySet<string> = NONE): Record<string, number> {
+  return from > cycleStart ? consume(txns, cycleStart, addDays(from, -1), planned, flexible).left : { ...planned };
 }
 
 const total = (r: Record<string, number>, from: string, to: string) =>
   Object.entries(r).reduce((a, [d, v]) => (d >= from && d <= to ? a + v : a), 0);
 
-/** Gasto variável (positivo, minor BRL) entre dois dias inclusivos. `planned`: previsto por conta fixa. */
-export function spentVariable(txns: Txn[], from: string, to: string, planned: Record<string, number>): number {
-  return total(spentByDayIn(txns, from, to, planned), from, to);
+/**
+ * Gasto variável (positivo, minor BRL) entre dois dias inclusivos. `planned`: previsto por conta fixa.
+ * `flexible`: contas sem excesso (`flexibleIds`).
+ */
+export function spentVariable(txns: Txn[], from: string, to: string, planned: Record<string, number>, flexible: ReadonlySet<string> = NONE): number {
+  return total(spentByDayIn(txns, from, to, planned, flexible), from, to);
 }
 
 /** Previsto por conta fixa vigente no ciclo (usa a média das últimas 3 para contas variáveis). */
@@ -189,7 +197,7 @@ export function dayStatus(today: string, txns: Txn[], s: Settings): DayStatus {
   const cs = cycles(txns, s, today);
   const cycle = cycleOf(today, cs) ?? cs[0];
   const planned = plannedOf(s, cycle.start, txns);
-  const byDay = spentByDayIn(txns, cycle.start, today, planned);
+  const byDay = spentByDayIn(txns, cycle.start, today, planned, flexibleIds(s));
   const spent = total(byDay, cycle.start, today);
   const dayIndex = daysBetween(cycle.start, today) + 1;
   const remaining = cycle.budget - spent;
@@ -208,7 +216,7 @@ export function dayStatus(today: string, txns: Txn[], s: Settings): DayStatus {
 
 /** Selos por semana, calculados como em dayStatus para o mesmo `asOf` (hoje): só conta gasto até asOf. */
 export function weekBadges(cycle: Cycle, txns: Txn[], s: Settings, asOf: string): { start: string; budget: number; spent: number; badge: 'ok' | 'warn' | 'over' }[] {
-  const byDay = spentByDayIn(txns, cycle.start, asOf < cycle.end ? asOf : cycle.end, plannedOf(s, cycle.start, txns));
+  const byDay = spentByDayIn(txns, cycle.start, asOf < cycle.end ? asOf : cycle.end, plannedOf(s, cycle.start, txns), flexibleIds(s));
   return weeksOf(cycle, byDay, asOf).map((w) => ({
     start: w.start, budget: w.budget, spent: w.spent,
     badge: w.spent <= w.budget ? 'ok' : w.spent * 10 <= w.budget * 11 ? 'warn' : 'over',

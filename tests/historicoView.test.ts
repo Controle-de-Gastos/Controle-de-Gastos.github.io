@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { badgeOf, covers, historicoView } from '../src/ui/historicoView';
+import { badgeOf, covers, cycleEntries, historicoView } from '../src/ui/historicoView';
 import { defaultSettings } from '../src/core/settings';
 import type { Txn } from '../src/core/model';
 
@@ -74,5 +74,36 @@ describe('saídas sem classe no histórico', () => {
     const rows = historicoView(TODAY, [...TXNS, pix], defaultSettings(), []);
     expect(rows.find((r) => r.start === '2026-11-10')!.unclassified).toBe('+ 1 sem classe (R$ 456,10)');
     expect(rows.find((r) => r.start === '2026-12-10')!.unclassified).toBeNull();
+  });
+});
+
+describe('cycleEntries: todos os lançamentos do ciclo atual', () => {
+  it('extrato, falado, comprovante, sem classe, renda e fora do orçamento; do mais novo para o mais antigo', () => {
+    const txns: Txn[] = [
+      income('2026-12-10', 180000),
+      spend('2026-11-20', 500), // ciclo anterior: fora
+      base({ id: 'st', at: '2026-12-11T08:00', amount: -1000, brl: -1000, merchant: 'Padaria' }),
+      base({ id: 'vo', source: 'voice', at: '2026-12-12T19:30', amount: -520000, currency: 'CLP', brl: -3090, brlSource: 'estimate', merchant: 'Uber' }),
+      base({ id: 'rc', source: 'receipt', kind: 'pixOut', at: '2026-12-12T10:00', amount: -45610, brl: -45610, merchantRaw: 'PIX PESSOA', budgetClass: 'unclassified' }),
+      base({ id: 'ig', kind: 'exchange', at: '2026-12-11T09:00', amount: -10000, brl: -10000, merchantRaw: 'Câmbio', budgetClass: 'ignore' }),
+      base({ id: 'fx', kind: 'bill', at: '2026-12-11T07:00', amount: -9990, brl: -9990, merchant: 'Internet', budgetClass: 'fixed' }),
+      base({ id: 'rt', at: '2026-12-12T09:00', amount: -800, brl: -800, merchant: 'Loja', status: 'returned' }),
+      base({ id: 'fu', at: '2026-12-14T09:00', amount: -800, brl: -800, merchant: 'Amanhã' }), // depois de hoje: fora
+    ];
+    const e = cycleEntries(TODAY, txns, defaultSettings());
+    expect(e.map((x) => x.id)).toEqual(['vo', 'rc', 'rt', 'ig', 'st', 'fx', txns[0].id]);
+    expect(e[0]).toEqual({ id: 'vo', what: 'Uber', when: '12 dez, 19:30', value: '~R$ 30,90', detail: '5.200 CLP', source: 'voice', tag: 'Variável', inflow: false, returned: false });
+    expect(e[1]).toMatchObject({ what: 'PIX PESSOA', value: 'R$ 456,10', tag: 'Sem classe', source: 'receipt' });
+    expect(e[2]).toMatchObject({ id: 'rt', returned: true, tag: 'Devolvida' });
+    expect(e[3]).toMatchObject({ id: 'ig', tag: 'Fora do orçamento' });
+    expect(e[5]).toMatchObject({ id: 'fx', tag: 'Conta fixa' });
+    expect(e[6]).toMatchObject({ value: '+R$ 1.800,00', tag: 'Renda', inflow: true });
+  });
+  it('no mesmo minuto, o registrado por último vem primeiro', () => {
+    const t = [base({ id: 'x1', at: '2026-12-12T10:00', amount: -100 }), base({ id: 'x2', at: '2026-12-12T10:00', amount: -200 })];
+    expect(cycleEntries(TODAY, t, defaultSettings()).map((e) => e.id)).toEqual(['x2', 'x1']);
+  });
+  it('sem lançamentos: lista vazia', () => {
+    expect(cycleEntries(TODAY, [], defaultSettings())).toEqual([]);
   });
 });

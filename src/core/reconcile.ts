@@ -121,7 +121,11 @@ function absorb(row: Txn, e: Txn): Txn {
     if (!isManual(row) && row.budgetClass === 'unclassified' && e.budgetClass !== 'unclassified') out.budgetClass = e.budgetClass;
   }
   if (!out.merchant && e.merchant) out.merchant = e.merchant;
-  if (e.fixedBillId) out.fixedBillId = e.fixedBillId;
+  if (e.fixedBillId) {
+    out.fixedBillId = e.fixedBillId;
+    // o registro reconhecido como conta fixa leva a classe junto (a linha do extrato não editada à mão não fica 'variable' ligada a uma conta)
+    if (!isManual(row)) out.budgetClass = 'fixed';
+  }
   if (e.txId && !out.txId) out.txId = e.txId;
   const exact = e.brl !== undefined && (e.brlSource === 'exact' || e.source === 'receipt');
   if (exact && row.currency !== 'BRL') {

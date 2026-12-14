@@ -56,3 +56,13 @@ export function defaultCategory(merchant: string): string | undefined {
   const n = normalizeMerchant(merchant).toLowerCase();
   return CATEGORY_RULES.find(([re]) => re.test(n))?.[1];
 }
+
+/**
+ * Texto para reconhecer quem recebe um pagamento (conta fixa): sem acento, minúsculas, só letras e números separados
+ * por um espaço, sem o tipo de empresa no fim (S.A., Ltda., ME…): "Nú Pagamentos S.A." e "NU PAGAMENTOS SA" → "nu pagamentos".
+ */
+export function payeeKey(raw: string): string {
+  const k = raw.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  return k.replace(COMPANY_SUFFIX, '').trim() || k;
+}
+const COMPANY_SUFFIX = /(?:\s(?:s a|sa|ltda|me|mei|epp|eireli|s s|ss))+$/;

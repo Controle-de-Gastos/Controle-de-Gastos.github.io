@@ -1,11 +1,11 @@
 // Textos e listas da tela Ajustes, sem DOM: contas fixas com o total do ciclo, histórico de mudanças, regras
 // aprendidas, perguntas de salário/valor de conta, estabelecimentos por categoria, nome do backup e "Apagar tudo".
 import type { BudgetClass, Kind, Txn } from '../core/model';
-import { addDays } from '../core/dates';
+import { addDays, dayOf } from '../core/dates';
 import { formatBRL, parseNumberPtBr, toMinor } from '../core/money';
-import { normalizeMerchant } from '../core/merchant';
-import { settingsForCycle, type FixedBill, type Settings, type SettingsVersion } from '../core/settings';
-import { plannedOf } from '../core/budget';
+import { normalizeMerchant, payeeKey } from '../core/merchant';
+import { moveBillStart, settingsForCycle, usablePayee, type FixedBill, type Settings, type SettingsVersion } from '../core/settings';
+import { changeFrom, plannedOf } from '../core/budget';
 import { monthYear, thousands } from './fmt';
 import type { Rule } from '../core/rules';
 import type { Suggestion } from '../core/recurring';
@@ -40,7 +40,8 @@ export function billRows(s: Settings, cycleStart: string, txns: Txn[]): { rows: 
       name: billName(b),
       amount: formatBRL(planned[b.id] ?? b.amount),
       detail: b.aggregate ? 'Soma das contas ainda não cadastradas'
-        : `Dia ${b.dueDay} · ${PAY_LABEL[b.payKind]}${b.variable ? ' · média dos últimos 3' : ''}`,
+        : `Dia ${b.dueDay} · ${PAY_LABEL[b.payKind]}${b.variable && !b.flexible ? ' · média dos últimos 3' : ''}` +
+          `${b.payee ? ` · para ${b.payee}` : ''}${b.flexible ? ' · pode ser maior' : ''}`,
       aggregate: !!b.aggregate,
     })),
     total: formatBRL(cs.fixedTotal),
@@ -141,6 +142,51 @@ export function merchantGroups(txns: Txn[]): MerchantGroup[] {
   return [...groups]
     .map(([category, merchants]) => ({ category, merchants: merchants.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'pt-BR')) }))
     .sort((a, b) => a.category.localeCompare(b.category, 'pt-BR'));
+}
+
+const PAYEE_SUGGESTIONS = 6;
+
+/** "Pode ser maior" sem nome que sirva: a conta não reconhece pagamentos sozinha (só pelo aviso na Hoje). */
+export const flexibleNeedsPayee = (payee: string, flexible: boolean): boolean => flexible && !usablePayee(payee);
+export const FLEXIBLE_NEEDS_PAYEE = 'Sem o nome de quem recebe, ligue os pagamentos pelo aviso na tela Hoje.';
+
+/** Sugestões para "Reconhecer pagamentos para": até 6 nomes diferentes de comprovantes de saída, do mais novo. */
+export function payeeSuggestions(txns: Txn[]): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  const recent = txns.filter((t) => t.source === 'receipt' && t.amount < 0 && (t.merchant ?? t.merchantRaw))
+    .sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
+  for (const t of recent) {
+    const name = (t.merchant ?? t.merchantRaw ?? '').trim();
+    const k = payeeKey(name);
+    if (!k || seen.has(k) || !usablePayee(name)) continue;
+    seen.add(k);
+    out.push(name);
+    if (out.length === PAYEE_SUGGESTIONS) break;
+  }
+  return out;
+}
+
+/** A conta começa no ciclo de `cycleStart` (cadastrada "a partir deste ciclo"): pode passar a começar no próximo. */
+export function canMoveToNext(b: FixedBill, s: Settings, cycleStart: string): boolean {
+  return !b.aggregate && b.fromCycle >= changeFrom(cycleStart, s, 'this') && b.fromCycle <= cycleStart;
+}
+
+/**
+ * "Mover para o próximo ciclo": a conta passa a começar no próximo ciclo, com os mesmos valores. Pagamentos já ligados a
+ * ela antes disso perdem o vínculo; os de classe "conta fixa" voltam a "sem classe" (a Hoje pede para classificar), para
+ * não sumirem do orçamento; os de outra classe ficam com ela.
+ */
+export function moveToNextCycle(state: { txns: Txn[]; settings: Settings }, billId: string, cycleStart: string): { txns: Txn[]; settings: Settings } {
+  const from = changeFrom(cycleStart, state.settings, 'next');
+  const settings = moveBillStart(state.settings, billId, from);
+  const txns = state.txns.map((t) => {
+    if (t.fixedBillId !== billId || dayOf(t.at) >= from) return t;
+    const out: Txn = t.budgetClass === 'fixed' ? { ...t, budgetClass: 'unclassified', flags: t.flags.filter((f) => f !== 'manual') } : { ...t };
+    delete out.fixedBillId;
+    return out;
+  });
+  return { txns, settings };
 }
 
 /** Nome do arquivo de backup, com o dia de São Paulo. */

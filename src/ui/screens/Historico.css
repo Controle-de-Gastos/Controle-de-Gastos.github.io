@@ -14,3 +14,20 @@
 .hi-inc { font-size: 11.5px; color: var(--muted); }
 .hi .hi-hint { margin: 14px 4px 0; line-height: 1.5; }
 .hi-unc { font-size: 11.5px; color: var(--amber); }
+
+/* Lançamentos do ciclo atual: como os "Últimos gastos" da Hoje */
+.hi-entries { scroll-margin-top: max(16px, env(safe-area-inset-top)); }
+.hi-entries h2 small { font-weight: 400; color: var(--faint); }
+.hi .hi-entries .list.card { padding: 2px 14px; }
+.hi-entry { display: flex; align-items: center; gap: 10px; }
+.hi-entry .src { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; color: var(--soft); background: rgba(255,255,255,.06); }
+.hi-entry .src svg { width: 13px; height: 13px; }
+.hi-entry .what { flex: 1; min-width: 0; }
+.hi-entry .what b { display: block; font-weight: 400; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hi-entry .what small { display: block; font-size: 11px; color: var(--muted); margin-top: 1px; }
+.hi-entry .what small.unc { color: var(--amber); }
+.hi-entry .val { flex: none; text-align: right; color: var(--text); }
+.hi-entry .val.in { color: var(--green); }
+.hi-entry .val small { display: block; font-size: 10.5px; color: var(--muted); }
+.hi-entry.ret .what b, .hi-entry.ret .val { text-decoration: line-through; color: var(--muted); }
+.hi .hi-hint { font-size: 11.5px; color: var(--muted); }

@@ -5,6 +5,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import { createLiquid, type Liquid } from './orbPhysics';
 import { askMotionPermissionOnce, tiltFromGamma, useReducedMotion } from './motion';
+import { glowScale } from './orbText';
 
 const FRAME_MS = 1000 / 60;
 const ENTER_ABOVE = 0.08; // na troca do bloqueio, o nível começa um pouco acima e assenta balançando
@@ -130,7 +131,7 @@ export function Orb({ fraction, active, enter = false, label, splash = 0, childr
 
   const ref = (k: keyof typeof el.current) => (n: SVGElement | null) => { el.current[k] = n; };
   return (
-    <div class="orb" onPointerDown={onPointerDown} onClick={askMotionPermissionOnce}>
+    <div class="orb" style={{ '--glow-s': glowScale(fraction).toFixed(3) }} onPointerDown={onPointerDown} onClick={askMotionPermissionOnce}>
       <svg ref={svg} viewBox="0 0 220 220" role="img" aria-label={label}>
         <defs>
           <clipPath id={`${id}c`}><circle cx="110" cy="110" r="100" /></clipPath>

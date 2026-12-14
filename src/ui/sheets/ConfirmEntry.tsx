@@ -4,17 +4,18 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { BudgetClass, Currency, Txn } from '../../core/model';
 import { draftToTxn, parseVoice, type VoiceDraft } from '../../core/voice';
-import { groupReceiptDrafts, parseReceipt, type ReceiptDraft } from '../../core/receipt';
+import { groupReceiptDrafts, parseReceipt } from '../../core/receipt';
 import type { FxCurrency, KnownRate } from '../../core/fx';
 import { CATEGORIES } from '../../core/merchant';
 import { dayOf } from '../../core/dates';
 import { formatBRL } from '../../core/money';
 import type { Rule } from '../../core/rules';
 import type { FixedBill } from '../../core/settings';
-import { buildEntry, canFlip, initialForm, isReceipt, needsMarketRate, reviewFields, unreadNotice, type Draft, type EntryForm, type ReviewField } from '../entryForm';
+import { buildEntry, canFlip, initialForm, isCardReceipt, isReceipt, isTransfer, needsMarketRate, reviewFields, reviewMessage, unreadNotice, type Draft, type EntryForm, type ReviewField } from '../entryForm';
 import { nowInSaoPaulo } from '../today';
 import { recognize, releaseOcr } from '../../ocr/ocr';
 import { pdfToImages } from '../../ocr/pdf';
+import { readReceiptFiles } from '../readReceipts';
 import './ConfirmEntry.css';
 
 export const OCR_CONSENT = 'Para ler comprovantes, o app baixa o leitor uma vez (cerca de 10 MB). Continuar?';
@@ -37,6 +38,8 @@ interface Props {
   bills: FixedBill[];
   /** Início do ciclo que contém um dia (`cycleStartOf`): o valor de uma conta com histórico é o daquele ciclo. */
   cycleStart?(day: string): string;
+  /** Lançamentos já gravados: a conta que já tem pagamento pelo nome no ciclo não pega outro sozinha. */
+  txns?: Txn[];
   /** Grava (attachEntry + banco), com a regra aprendida na correção de categoria; rejeita se não deu. */
   onSave(txn: Txn, rate?: KnownRate, rule?: Rule): Promise<SaveOutcome>;
   onNeedRate(day: string, currency: FxCurrency): void;
@@ -51,6 +54,7 @@ type Phase =
   | { k: 'confirm'; queue: Draft[]; i: number };
 
 const NOT_READ = 'Não reconheci um comprovante do AstroPay. Tente outra imagem ou cole o texto.';
+const READ_FAILED = 'Não deu para ler o arquivo. Tente de novo ou cole o texto do comprovante.';
 
 export function ConfirmEntry(props: Props) {
   const { start, onClose } = props;
@@ -85,33 +89,20 @@ export function ConfirmEntry(props: Props) {
     let live = true;
     const ok = () => live && alive.current;
     (async () => {
-      setPhase({ k: 'reading', done: 0, total: files.length, p: 0 });
-      const images: Blob[] = [];
-      const fileOf: number[] = []; // de que arquivo veio cada imagem (um PDF vira várias)
-      for (let fi = 0; fi < files.length; fi++) {
-        const f = files[fi];
-        const pages = f.type === 'application/pdf' || /\.pdf$/i.test(f.name) ? await pdfToImages(f) : [f];
-        for (const img of pages) { images.push(img); fileOf.push(fi); }
-        if (!ok()) return;
-      }
-      const drafts: ReceiptDraft[] = [];
-      const readFiles = new Set<number>();
-      for (let i = 0; i < images.length; i++) {
-        setPhase({ k: 'reading', done: i, total: images.length, p: 0 });
-        const text = await recognize(images[i], (p) => { if (ok()) setPhase({ k: 'reading', done: i, total: images.length, p }); });
-        if (!ok()) return;
-        const d = parseReceipt(text);
-        if (d) { drafts.push(d); readFiles.add(fileOf[i]); }
-      }
-      images.length = 0;
-      const error = toConfirm(groupReceiptDrafts(drafts));
+      const res = await readReceiptFiles(files, {
+        pdfToImages, recognize, live: ok,
+        onProgress: (done, total, p) => setPhase({ k: 'reading', done, total, p }),
+      });
+      if (!res) return;
+      // nenhum lido: se algum arquivo nem abriu (PDF que travou), é o erro de leitura; senão, não era comprovante
+      const error = res.drafts.length ? toConfirm(groupReceiptDrafts(res.drafts)) : res.broken.length ? READ_FAILED : NOT_READ;
       if (error) setPhase({ k: 'choose', error });
       else {
-        const notice = unreadNotice(files.length - readFiles.size, files.length);
-        if (notice) props.onNotice(notice); // os que não viraram comprovante não somem calados
+        const notice = unreadNotice(res.unread, files.length);
+        if (notice) props.onNotice(notice); // os que não viraram comprovante não somem calados: diz quais
       }
     })().catch(() => {
-      if (ok()) setPhase({ k: 'choose', error: 'Não deu para ler o arquivo. Tente de novo ou cole o texto do comprovante.' });
+      if (ok()) setPhase({ k: 'choose', error: READ_FAILED });
     });
     return () => { live = false; };
   }, [files]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -155,6 +146,7 @@ export function ConfirmEntry(props: Props) {
         rules={props.rules}
         bills={props.bills}
         cycleStart={props.cycleStart}
+        txns={props.txns}
         today={props.today}
         many={queue.length > 1}
         onNeedRate={props.onNeedRate}
@@ -253,6 +245,7 @@ interface CardProps {
   rules: Rule[];
   bills: FixedBill[];
   cycleStart?(day: string): string;
+  txns?: Txn[];
   today: string;
   many: boolean;
   onNeedRate(day: string, currency: FxCurrency): void;
@@ -262,9 +255,9 @@ interface CardProps {
 
 const DUPLICATE = 'Esse comprovante já foi registrado.';
 const NO_RATE = 'Sem cotação ainda: o valor em R$ entra quando houver cotação ou extrato.';
-const REVIEW_OTHER = 'Parte do comprovante foi lida com dúvida. Confira a imagem e toque em "Conferi".';
 
-function EntryCard({ draft, rates, rules, bills, cycleStart, today, many, onNeedRate, onSave, onSkip }: CardProps) {
+
+function EntryCard({ draft, rates, rules, bills, cycleStart, txns, today, many, onNeedRate, onSave, onSkip }: CardProps) {
   const [now] = useState(() => nowInSaoPaulo(new Date()));
   const [form, setForm] = useState<EntryForm>(() => initialForm(draft, now, rates));
   const need = useMemo(() => reviewFields(draft), [draft]);
@@ -272,7 +265,7 @@ function EntryCard({ draft, rates, rules, bills, cycleStart, today, many, onNeed
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState('');
   const [duplicate, setDuplicate] = useState(false);
-  const built = useMemo(() => buildEntry(draft, form, rates, { rules, bills, now, cycleStart }), [draft, form, rates, rules, bills, now, cycleStart]);
+  const built = useMemo(() => buildEntry(draft, form, rates, { rules, bills, now, cycleStart, txns }), [draft, form, rates, rules, bills, now, cycleStart, txns]);
   const t = built.txn;
   const pending = need.filter((f) => !seen.has(f));
   const set = (patch: Partial<EntryForm>) => setForm((f) => ({ ...f, ...patch }));
@@ -307,10 +300,10 @@ function EntryCard({ draft, rates, rules, bills, cycleStart, today, many, onNeed
   const outgoing = form.outgoing;
   const classes: BudgetClass[] = outgoing ? ['variable', 'fixed', 'savings', 'ignore'] : ['income', 'variable', 'ignore'];
   if (t && !classes.includes(t.budgetClass)) classes.push(t.budgetClass);
-  const person = receipt && canFlip(draft);
-  const review = !receipt && draft.ambiguous
-    ? AMBIGUOUS[draft.ambiguous]
-    : pending.every((f) => f === 'other') ? REVIEW_OTHER : 'Alguns campos podem ter sido lidos errado. Confira os destacados.';
+  const flip = receipt && canFlip(draft);
+  const person = receipt && isTransfer(draft);
+  const card = receipt && isCardReceipt(draft);
+  const review = !receipt && draft.ambiguous ? AMBIGUOUS[draft.ambiguous] : reviewMessage(draft, pending);
   const billOptions = bills.filter((b) => !b.aggregate);
   const showBills = outgoing && billOptions.length > 0 && !!t && (t.kind === 'bill' || t.budgetClass === 'fixed' || t.budgetClass === 'unclassified');
 
@@ -347,10 +340,10 @@ function EntryCard({ draft, rates, rules, bills, cycleStart, today, many, onNeed
       )}
       {estimate}
 
-      {person && (
-        <div class="ce-seg" role="radiogroup" aria-label="Direção">
-          <button type="button" role="radio" aria-checked={outgoing} class={outgoing ? 'on' : ''} onClick={() => set({ outgoing: true })}>Saída</button>
-          <button type="button" role="radio" aria-checked={!outgoing} class={!outgoing ? 'on' : ''} onClick={() => set({ outgoing: false })}>Entrada</button>
+      {flip && (
+        <div class={`ce-seg${card ? hl('value') : ''}`} role="radiogroup" aria-label="Direção">
+          <button type="button" role="radio" aria-checked={outgoing} class={outgoing ? 'on' : ''} onClick={() => set({ outgoing: true })}>{card ? 'Compra' : 'Saída'}</button>
+          <button type="button" role="radio" aria-checked={!outgoing} class={!outgoing ? 'on' : ''} onClick={() => set({ outgoing: false })}>{card ? 'Estorno' : 'Entrada'}</button>
         </div>
       )}
 
@@ -367,7 +360,7 @@ function EntryCard({ draft, rates, rules, bills, cycleStart, today, many, onNeed
             {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
         </label>
-        <label class={`ce-field${hl('at')}`}>
+        <label class={`ce-field ce-when${hl('at')}`}>
           <span>Quando</span>
           <input type="datetime-local" value={form.at} onFocus={mark('at')} onInput={(e) => { const v = e.currentTarget.value; if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v)) set({ at: v }); }} />
         </label>

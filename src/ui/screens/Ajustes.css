@@ -78,3 +78,9 @@
 .aj-persist small { margin-top: 0; }
 .aj-persist small.ok { color: var(--green); }
 .aj-persist small.warn { color: var(--amber); }
+
+/* Diagnóstico da tela, no fim do menu: discreto */
+.aj .aj-diag { margin: 18px 4px 0; font-size: 10.5px; line-height: 1.5; color: var(--faint); overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+/* Conta fixa: vencimentos marcados como pagos à mão, cada um com "Desfazer". */
+.aj-marks li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 2px 0; font-size: 13px; color: var(--soft); }
+.aj-marks .btn-quiet { height: 36px; padding: 0 14px; }

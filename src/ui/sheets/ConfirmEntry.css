@@ -1,10 +1,10 @@
 /* Folha de registro (falado / comprovante) e o aviso depois de salvar, no tema Noite v4: vidro escuro, cantos 28px. */
 .ce-back {
-  position: fixed; inset: 0; z-index: 30; display: flex; align-items: flex-end; justify-content: center;
+  position: fixed; inset: 0 0 calc(0px - var(--vb-gap)); z-index: 30; display: flex; align-items: flex-end; justify-content: center;
   background: rgba(5,8,24,.55); animation: ce-fade .2s ease-out;
 }
 .ce-sheet {
-  width: 100%; max-width: 520px; max-height: calc(100dvh - max(24px, env(safe-area-inset-top)));
+  width: 100%; max-width: 520px; max-height: calc(100dvh + var(--vb-gap) - max(24px, env(safe-area-inset-top)));
   overflow-y: auto; overscroll-behavior: contain;
   padding: 14px 18px calc(18px + env(safe-area-inset-bottom));
   border-radius: 28px 28px 0 0; background: rgba(18,22,48,.92);
@@ -54,8 +54,13 @@
 .ce-field input, .ce-field select { height: 46px; padding: 0 12px; }
 .ce-field select { appearance: none; -webkit-appearance: none; }
 .ce-field select option { background: #12162f; }
-.ce-field input[type="datetime-local"] { font-size: 16px; min-width: 0; }
-.ce-row { display: flex; gap: 10px; }
+/* Data e hora: o iPhone desenha o valor centrado e mais largo ("13 de dez. de 2026 23:35"); alinhado à esquerda, sem
+   largura mínima própria, e com espaço: a linha quebra quando os dois campos não cabem lado a lado. */
+.ce-field input[type="datetime-local"] { font-size: 16px; min-width: 0; display: block; text-align: left; -webkit-appearance: none; appearance: none; }
+.ce-field input[type="datetime-local"]::-webkit-date-and-time-value { text-align: left; margin: 0; }
+.ce-row { display: flex; flex-wrap: wrap; gap: 10px; }
+.ce-row > .ce-field { flex: 1 1 140px; }
+.ce-row > .ce-field.ce-when { flex-basis: 200px; }
 
 /* Destaque do que pede conferência: âmbar, como o ritmo "Atenção" */
 .ce-check { box-shadow: 0 0 0 2px var(--amber), 0 0 18px rgba(255,181,71,.35); }
@@ -87,7 +92,7 @@
 
 /* Aviso depois de salvar */
 .toast {
-  position: fixed; left: 14px; right: 14px; bottom: calc(88px + env(safe-area-inset-bottom)); z-index: 25;
+  position: fixed; left: 14px; right: 14px; bottom: calc(88px + env(safe-area-inset-bottom) - var(--vb-gap)); z-index: 25; pointer-events: none;
   max-width: 460px; margin: 0 auto; padding: 13px 16px; border-radius: 20px; font-size: 13px; line-height: 1.45; color: var(--text);
   background: rgba(18,22,48,.88); animation: ce-up .3s cubic-bezier(.3,1.2,.5,1);
 }

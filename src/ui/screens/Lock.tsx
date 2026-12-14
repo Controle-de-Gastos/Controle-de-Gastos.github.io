@@ -21,6 +21,7 @@ import { SplashSvg, drawSplash } from '../SplashStage';
 import { askMotionPermissionOnce, useReducedMotion } from '../motion';
 import type { OrbRect, RevealStep } from '../reveal';
 import { fitStage, orbInStage, stageToScreen, type Fit } from '../stageFit';
+import { onViewportChange, viewportGap } from '../viewport';
 import './Lock.css';
 
 export const OPEN_ERROR = 'Não deu para abrir o cofre neste aparelho. Feche e abra o app de novo.';
@@ -53,14 +54,15 @@ interface Props {
   dbName?: string;
 }
 
-/** Tamanho da tela, atualizado ao girar/redimensionar. */
+/** Tamanho da tela, atualizado ao girar/redimensionar (com o ajuste do app instalado: o bloqueio vai até o fim real). */
 function useViewport(): { w: number; h: number } {
-  const calc = () => ({ w: innerWidth, h: innerHeight });
+  const calc = () => ({ w: innerWidth, h: innerHeight + viewportGap() });
   const [v, setV] = useState(calc);
   useEffect(() => {
-    const on = () => setV(calc());
+    const on = () => setV((o) => { const n = calc(); return n.w === o.w && n.h === o.h ? o : n; });
     addEventListener('resize', on);
-    return () => removeEventListener('resize', on);
+    const off = onViewportChange(on);
+    return () => { removeEventListener('resize', on); off(); };
   }, []);
   return v;
 }

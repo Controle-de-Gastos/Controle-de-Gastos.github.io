@@ -5,7 +5,7 @@ import type { Txn } from '../core/model';
 import { addDays, dayOf, daysBetween, weekdayMon0 } from '../core/dates';
 import { formatBRL } from '../core/money';
 import { normalizeMerchant } from '../core/merchant';
-import type { Settings } from '../core/settings';
+import { flexibleIds, type Settings } from '../core/settings';
 import { cycles, plannedLeft, plannedOf, weekBadges, type Cycle } from '../core/budget';
 import { statsFor } from '../core/stats';
 import { brlMinor } from '../core/tolerance';
@@ -210,7 +210,7 @@ const endOf = (p: Period, today: string) => (p.to < today ? p.to : today < p.fro
 
 /** Estatísticas do período até `endOf`, com o previsto das contas que ainda resta no início dele. */
 function periodStats(p: Period, txns: Txn[], s: Settings, today: string, limit?: number) {
-  const planned = plannedLeft(plannedOf(s, p.cycleStart, txns), txns, p.cycleStart, p.from);
+  const planned = plannedLeft(plannedOf(s, p.cycleStart, txns), txns, p.cycleStart, p.from, flexibleIds(s));
   return statsFor({ from: p.from, to: endOf(p, today) }, txns, p.budget, planned, s, limit);
 }
 

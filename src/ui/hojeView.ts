@@ -1,7 +1,7 @@
 // O que a tela Hoje mostra, calculado sem DOM a partir do core (dayStatus, upcomingBills, plannedOf).
 // Sem lançamentos, o core já devolve o ciclo atual (dia padrão, orçamento cheio). Se o cálculo falhar,
 // devolve um erro explícito: a tela nunca mostra números inventados.
-import type { Source, Txn } from '../core/model';
+import type { BudgetClass, Source, Txn } from '../core/model';
 import { addDays, dayOf, daysBetween, weekdayMon0 } from '../core/dates';
 import { formatBRL, formatCLP, formatUSD } from '../core/money';
 import { amountAt, type Settings } from '../core/settings';
@@ -15,7 +15,8 @@ export type Rhythm = 'green' | 'amber' | 'red';
 export type DayKind = 'off' | 'ok' | 'over' | 'today' | 'fut';
 export interface WeekDay { day: string; label: string; kind: DayKind; size: number; value: string; now: boolean }
 export interface Strong { strong: string; rest: string }
-export interface RecentSpend { id: string; what: string; value: string; detail: string | null; source: Source }
+/** `tag`: a classe quando não é gasto variável ("sem classe", "conta fixa", "guardar"); null no variável. */
+export interface RecentSpend { id: string; what: string; value: string; detail: string | null; source: Source; tag: string | null }
 
 export interface HojeView {
   empty: boolean;
@@ -33,17 +34,22 @@ export interface HojeView {
   rhythmLine: Strong;
   week: { text: string; over: boolean; days: WeekDay[] };
   reminders: Strong[];
+  /** Para cada lembrete, na mesma ordem: a conta e o vencimento (tocar abre a folha da conta); null nos outros. */
+  reminderBills: (BillDue | null)[];
   /** "N saídas sem classe" (ainda fora do orçamento); null sem nenhuma. */
   unclassified: string | null;
   recent: RecentSpend[];
 }
 export interface HojeError { error: string }
+/** A conta e o vencimento de um lembrete da Hoje. */
+export interface BillDue { billId: string; due: string; overdue: boolean }
 
 export const INVITE = 'Importe um extrato ou registre um gasto para começar.';
 export const BUDGET_ERROR = 'Não deu para calcular o orçamento. Feche e abra o app de novo; se continuar, confira os ajustes.';
 const DAY_SHORT = ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'];
 const CHIP: Record<Rhythm, string> = { green: 'Em dia', amber: 'Atenção', red: 'Acima do ritmo' };
-const RECENT = 3;
+const RECENT = 5;
+const RECENT_TAG: Partial<Record<BudgetClass, string>> = { unclassified: 'sem classe', fixed: 'conta fixa', savings: 'guardar' };
 const EXCESS_DAYS = 3; // "acima do previsto" fica nos lembretes por 3 dias depois do pagamento
 
 const short = shortDay;
@@ -90,32 +96,39 @@ function weekDays(today: string, st: DayStatus): WeekDay[] {
   });
 }
 
-/** Os últimos gastos variáveis, do mais recente para o mais antigo. */
+/** As últimas saídas (variável, conta fixa, guardar ou ainda sem classe; nunca renda nem "fora do orçamento"),
+ *  da mais recente para a mais antiga. */
 function recentSpends(today: string, txns: Txn[]): RecentSpend[] {
-  return txns
-    .filter((t) => t.budgetClass === 'variable' && t.status === 'approved' && t.amount < 0 && dayOf(t.at) <= today)
-    .sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0))
+  return newestFirst(txns.filter((t) => t.budgetClass !== 'ignore' && t.budgetClass !== 'income' && t.status === 'approved' && t.amount < 0 && dayOf(t.at) <= today))
     .slice(0, RECENT)
-    .map((t) => {
-      const brl = brlOf(t);
-      const original = t.currency === 'CLP' ? formatCLP(-t.amount) : t.currency === 'USD' ? formatUSD(-t.amount) : null;
-      const value = brl !== undefined ? `${t.brlSource === 'estimate' ? '~' : ''}${formatBRL(-brl)}` : original ?? formatBRL(-t.amount);
-      return {
-        id: t.id,
-        what: t.merchant ?? t.merchantRaw ?? t.category ?? 'Gasto',
-        value,
-        detail: brl !== undefined && t.currency !== 'BRL' ? original : null,
-        source: t.source,
-      };
-    });
+    .map((t) => ({ id: t.id, what: txnWhat(t), ...txnValue(t), source: t.source, tag: RECENT_TAG[t.budgetClass] ?? null }));
 }
 
-/** Contas pagas acima do previsto neste ciclo (a diferença sai do variável), nos 3 dias depois do pagamento. */
+/** Do mais recente para o mais antigo; no mesmo minuto, o registrado por último (mais adiante na lista) primeiro. */
+export function newestFirst(txns: Txn[]): Txn[] {
+  return txns.map((t, i) => [t, i] as const)
+    .sort(([a, i], [b, j]) => (a.at < b.at ? 1 : a.at > b.at ? -1 : j - i))
+    .map(([t]) => t);
+}
+
+/** O nome do lançamento numa lista. */
+export const txnWhat = (t: Txn): string => t.merchant ?? t.merchantRaw ?? t.category ?? 'Gasto';
+
+/** Valor sem sinal em R$ ("~" se estimado) e, em compra estrangeira com R$, o valor original ao lado. Sem R$, o original. */
+export function txnValue(t: Txn): { value: string; detail: string | null } {
+  const brl = brlOf(t), amount = Math.abs(t.amount);
+  const original = t.currency === 'CLP' ? formatCLP(amount) : t.currency === 'USD' ? formatUSD(amount) : null;
+  const value = brl !== undefined ? `${t.brlSource === 'estimate' ? '~' : ''}${formatBRL(Math.abs(brl))}` : original ?? formatBRL(amount);
+  return { value, detail: brl !== undefined && t.currency !== 'BRL' ? original : null };
+}
+
+/** Contas pagas acima do previsto neste ciclo (a diferença sai do variável), nos 3 dias depois do pagamento.
+ *  Conta cujo pagamento pode ser maior nunca entra: o excesso dela não sai do variável. */
 function excessReminders(today: string, txns: Txn[], s: Settings, st: DayStatus): Strong[] {
   const planned = plannedOf(s, st.cycle.start, txns);
   const out: Strong[] = [];
   for (const bill of s.bills) {
-    if (bill.aggregate || !(bill.id in planned)) continue;
+    if (bill.aggregate || bill.flexible || !(bill.id in planned)) continue;
     const pays = txns.filter((t) => {
       const d = dayOf(t.at), v = brlOf(t);
       return t.budgetClass === 'fixed' && t.fixedBillId === bill.id && v !== undefined && v < 0 && d >= st.cycle.start && d <= today;
@@ -130,19 +143,21 @@ function excessReminders(today: string, txns: Txn[], s: Settings, st: DayStatus)
 }
 
 export function hojeView(today: string, txns: Txn[], s: Settings): HojeView | HojeError {
-  let st: DayStatus, reminders: Strong[];
+  let st: DayStatus, reminders: Strong[], reminderBills: (BillDue | null)[];
   try {
     st = dayStatus(today, txns, s);
     if (!st?.cycle || today < st.cycle.start || today > st.cycle.end) return { error: BUDGET_ERROR };
     // o valor de uma conta com histórico é o do ciclo que contém o vencimento
     const startOf = cycleStartOf(txns, s);
-    reminders = upcomingBills(today, txns, s)
-      .filter((b) => !b.paid)
+    const due = upcomingBills(today, txns, s).filter((b) => !b.paid);
+    const excess = excessReminders(today, txns, s, st);
+    reminderBills = [...due.map((b) => ({ billId: b.bill.id, due: b.dueDate, overdue: !!b.overdue })), ...excess.map(() => null)];
+    reminders = due
       .map((b) => ({
         strong: `${b.bill.name} ${b.overdue ? 'venceu' : 'vence'} ${whenLabel(today, b.dueDate)}`,
         rest: `, ${formatBRL(amountAt(b.bill, startOf(b.dueDate)))}`,
       }))
-      .concat(excessReminders(today, txns, s, st));
+      .concat(excess);
   } catch {
     return { error: BUDGET_ERROR };
   }
@@ -177,6 +192,7 @@ export function hojeView(today: string, txns: Txn[], s: Settings): HojeView | Ho
       days: weekDays(today, st),
     },
     reminders,
+    reminderBills,
     unclassified: pendingText(pendingOutflows(txns).length),
     recent: recentSpends(today, txns),
   };

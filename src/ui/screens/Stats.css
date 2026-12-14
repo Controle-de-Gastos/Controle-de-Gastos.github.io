@@ -63,7 +63,7 @@
 .st-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 8px; margin-top: 10px; }
 .st-fact { border-radius: 18px; padding: 10px 12px; background: rgba(255,255,255,.035); border: 1px solid rgba(255,255,255,.07); display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .st-fact span { font-size: 10.5px; color: var(--muted); }
-.st-fact b { font-size: 13px; font-weight: 400; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.st-fact b { font-size: 13px; line-height: 1.3; font-weight: 400; color: var(--text); overflow-wrap: break-word; } /* "13 dez · R$ 651" quebra em vez de cortar */
 
 @media (prefers-reduced-motion: reduce) {
   .st-seg button { transition: none; }

@@ -1,0 +1,14 @@
+AstroPay
+
+Comprobante de Pagamento
+
+Pagamento Nº
+00000000-0000-4e10-85f4-000000000000
+
+Pagamento de Servicos
+
+Fecha de Pagamento: 09/12/2026
+Empresa: BANCO EXEMPLO S.A
+Referência: 000000000000000...
+
+Total BRL 209.87
