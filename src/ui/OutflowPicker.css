@@ -1,0 +1,9 @@
+/* Saída sem classe: a linha, as quatro escolhas e o detalhe (categoria ou conta), no tema Noite v4. */
+.of { display: flex; flex-direction: column; gap: 8px; }
+.of-line { font-size: 13px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.of .ce-chips button:disabled { opacity: .45; cursor: default; }
+.of-sub { margin: 0; }
+.of .ce-field { flex: none; }
+.of-opts button { height: 30px; font-size: 12px; }
+.of-ft { display: flex; justify-content: flex-end; }
+.of-ft .btn-quiet { height: 38px; }

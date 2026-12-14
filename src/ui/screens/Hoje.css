@@ -1,0 +1,106 @@
+/* Tela Hoje (maquete noite-v4c.html). Cores do ritmo vêm da paleta (--s, --lt/--lm/--ld, --glow, --ink). */
+.hj { position: relative; min-height: 100vh; min-height: 100dvh; overflow-x: hidden; overflow-x: clip; }
+.hj-floor { position: fixed; left: -20%; right: -20%; bottom: -102px; height: 340px; pointer-events: none;
+  background: radial-gradient(ellipse at 50% 100%, rgba(70,60,200,.35), rgba(0,0,0,0) 65%); transition: opacity 1.2s; }
+.hj-scr { position: relative; z-index: 0; max-width: 460px; margin: 0 auto;
+  padding: calc(env(safe-area-inset-top) + 14px) 18px calc(env(safe-area-inset-bottom) + 100px); }
+
+.hj-hd { display: flex; justify-content: space-between; align-items: center; }
+.hj-hd .t { font-size: 16px; font-weight: 500; }
+.hj-hd .d { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+.chip { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 12px; border-radius: 15px; font-size: 12px; font-weight: 500; }
+.chip i { width: 7px; height: 7px; border-radius: 50%; background: var(--s); box-shadow: 0 0 10px var(--s); transition: background 1s, box-shadow 1s; }
+
+/* Bolha */
+.hj-orbwrap { position: relative; }
+.hj-halo { position: absolute; left: 50%; top: 119px; width: 520px; height: 520px; transform: translate(-50%, -50%); border-radius: 50%; z-index: -1;
+  background: radial-gradient(circle, var(--glow) 0%, rgba(0,0,0,0) 62%); opacity: .55; transition: opacity 1.2s, background 1.2s; pointer-events: none; }
+.hj-orb { transform-origin: 50% 50%; }
+.orb { position: relative; width: 218px; height: 218px; margin: 10px auto 0; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.orb svg { width: 100%; height: 100%; overflow: visible; display: block; filter: drop-shadow(0 18px 40px var(--glow)); transition: filter 1.1s; }
+.orb stop.lt { stop-color: var(--lt); transition: stop-color 1.1s; }
+.orb stop.lm { stop-color: var(--lm); transition: stop-color 1.1s; }
+.orb stop.ld { stop-color: var(--ld); transition: stop-color 1.1s; }
+.orb .orb-back { fill: var(--lm); opacity: .45; transition: fill 1.1s; }
+.orb-txt { position: absolute; left: 0; right: 0; top: 58px; display: flex; flex-direction: column; align-items: center; text-align: center;
+  pointer-events: none; color: var(--ink); transition: color 1s, opacity .5s .1s; }
+.orb-txt .k { font-size: 12px; font-weight: 500; color: var(--inks); }
+.orb-txt .s { font-size: 11.5px; font-weight: 500; color: var(--inks); font-variant-numeric: tabular-nums; }
+.money { display: flex; align-items: baseline; line-height: 1; margin: 6px 0 8px; font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+.money .c { font-size: 16.3px; font-weight: 400; margin-right: 4px; opacity: .8; }
+.money .i { font-size: 55px; font-weight: 200; letter-spacing: -2.5px; }
+.money .f { font-size: 22.4px; font-weight: 200; opacity: .85; }
+
+.hj-rh { text-align: center; font-size: 12.5px; margin-top: 12px; color: var(--soft); }
+.hj-rh b { font-weight: 600; color: var(--s); transition: color 1s; }
+
+/* Botões */
+.hj-ac { display: flex; gap: 8px; margin-top: 14px; }
+.hj-btn { height: 54px; border-radius: 27px; display: flex; align-items: center; gap: 9px; font-size: 13.5px; font-weight: 500; color: #fff; white-space: nowrap; }
+.hj-btn.primary { flex: 1.25; padding: 0 7px; min-width: 0;
+  background: linear-gradient(135deg, #8C7BFF 0%, #3D8BFF 55%, #22C7F5 100%);
+  box-shadow: 0 14px 30px rgba(70,110,255,.45), inset 0 1px 0 rgba(255,255,255,.35); }
+.hj-btn.primary .ic { flex: none; width: 40px; height: 40px; border-radius: 50%; background: rgba(255,255,255,.2); display: grid; place-items: center; box-shadow: inset 0 1px 0 rgba(255,255,255,.35); }
+.hj-btn.secondary { flex: 1; justify-content: center; padding: 0 8px; min-width: 0; gap: 7px; }
+.hj-btn svg { width: 19px; height: 19px; flex: none; }
+.hj-btn:active { transform: scale(.97); }
+
+/* Semana */
+.hj-wk { margin-top: 12px; border-radius: 24px; padding: 12px 12px 8px; background: rgba(255,255,255,.035); border: 1px solid rgba(255,255,255,.07); }
+.hj .week-h { display: flex; justify-content: space-between; align-items: baseline; font-size: 11.5px; margin: 0 4px 6px; white-space: nowrap; gap: 8px; }
+.hj .week-h b { font-weight: 500; }
+.hj .week-h b.ok { color: var(--green); }
+.hj .week-h b.over { color: var(--red); }
+.hj .days { display: grid; grid-template-columns: repeat(7, 1fr); align-items: end; text-align: center; height: 66px; }
+.hj .day { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; font-size: 9.5px; color: var(--faint); }
+.hj .day .v { font-size: 9.5px; color: var(--soft); height: 12px; }
+.hj .day.now { color: var(--text); font-weight: 600; }
+.hj .b { border-radius: 50%; transition: all 1.2s cubic-bezier(.25,1.5,.45,1); }
+.hj .b.ok { background: radial-gradient(circle at 32% 28%, #fff 0 6%, #9AF2CB 14%, #3DDC97 55%, #138a5c 100%); box-shadow: 0 0 14px rgba(61,220,151,.35); }
+.hj .b.over { background: radial-gradient(circle at 32% 28%, #fff 0 6%, #FFB8C7 14%, #FF6B8A 55%, #B91F48 100%); box-shadow: 0 0 16px rgba(255,107,138,.45); }
+.hj .b.off { width: 12px; height: 12px; border: 1.3px dashed rgba(255,255,255,.18); }
+.hj .b.today { width: 13px; height: 13px; border: 1.5px solid var(--text); }
+.hj .b.fut { width: 6px; height: 6px; background: rgba(255,255,255,.18); }
+
+.hj .remind { display: flex; align-items: center; gap: 8px; margin: 10px 6px 0; font-size: 11.5px; color: var(--muted); }
+.hj .remind i { width: 6px; height: 6px; border-radius: 50%; background: var(--amber); flex: none; }
+.hj .remind b { font-weight: 500; color: var(--soft); }
+.hj-invite { margin: 12px 6px 0; font-size: 11.5px; line-height: 1.5; color: var(--muted); text-align: center; }
+
+/* Transição do bloqueio: tudo escondido até a esfera subir; depois entra em sequência (150/450/550/650 ms). */
+.rv-1, .rv-2, .rv-3, .rv-4 { transition: opacity .45s ease, transform .6s cubic-bezier(.2,.9,.3,1); }
+.app.rv-hidden :is(.rv-1, .rv-2, .rv-3, .rv-4) { opacity: 0; transform: translateY(14px); }
+.app:is(.rv-open, .rv-orb) .rv-1 { transition-delay: .15s; }
+.app:is(.rv-open, .rv-orb) .rv-2 { transition-delay: .45s; }
+.app:is(.rv-open, .rv-orb) .rv-3 { transition-delay: .55s; }
+.app:is(.rv-open, .rv-orb) .rv-4 { transition-delay: .65s; }
+.app.rv-hidden :is(.hj-halo, .hj-floor) { opacity: 0; }
+.app:is(.rv-hidden, .rv-open) .hj-orb { opacity: 0; }
+.app:is(.rv-hidden, .rv-open) .orb-txt { opacity: 0; }
+.hj-orb { transition: opacity .35s; }
+.app.rv-shown :is(.rv-1, .rv-2, .rv-3, .rv-4, .hj-halo, .hj-floor, .hj-orb) { transition: none; }
+.app.rv-shown .orb-txt { transition: color 1s; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rv-1, .rv-2, .rv-3, .rv-4 { transition: opacity .3s !important; transform: none !important; }
+  .hj .b { transition: none; } /* sem o "pulo" elástico das bolinhas */
+}
+
+/* Últimos gastos e erro: discretos, como os lembretes */
+.hj-recent { margin: 14px 6px 0; }
+.hj-recent-h { font-size: 11.5px; color: var(--muted); margin-bottom: 4px; }
+.hj-recent ul { list-style: none; margin: 0; padding: 0; }
+.hj-recent li { display: flex; align-items: center; gap: 9px; padding: 7px 0; font-size: 12px; border-bottom: 1px solid rgba(255,255,255,.05); }
+.hj-recent li:last-child { border-bottom: 0; }
+.hj-recent .src { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; color: var(--soft); background: rgba(255,255,255,.06); }
+.hj-recent .src svg { width: 13px; height: 13px; }
+.hj-recent .what { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--soft); }
+.hj-recent .val { flex: none; color: var(--text); font-variant-numeric: tabular-nums; }
+.hj-recent .val small { font-size: 10.5px; color: var(--muted); }
+.hj-error { margin-top: 24px; font-size: 13.5px; line-height: 1.55; color: var(--soft); }
+
+/* Lembrete de backup: como os outros lembretes, com o atalho para Ajustes › Backup */
+.hj .hj-backup i { background: var(--violet); }
+.hj .hj-backup span { flex: 1; }
+.hj-link { flex: none; height: 30px; padding: 0 12px; border-radius: 15px; font-size: 11.5px; font-weight: 500; color: #E3DEFF; background: rgba(140,123,255,.18); border: 1px solid rgba(140,123,255,.35); }
+.hj .hj-unc span { flex: 1; color: var(--soft); }

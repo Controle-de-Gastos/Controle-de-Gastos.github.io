@@ -1,0 +1,10 @@
+Valor gasto
+Valor original 15.818,00 CLP
+Valor em CLP 15.818,00 CLP
+Processamento internacional 395,45 CLP
+Total 16.213,45 CLP
+BRL
+Para pagar 16.213,44 CLP
+Taxa de câmbio 1 BRL = 171,88 CLP
+Convertido para 94,32 BRL
+Pago 94,32 BRL

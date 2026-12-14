@@ -1,0 +1,8 @@
+Comprovante de Pagamento
+Pagamento N°
+0000xx0x-x0x0-0x00-x0x0-0x0x00x00xxx
+Pagamento de Serviços
+Fecha de Pagamento: 08/12/2026
+Empresa: DAS - SIMPLES NACIONA
+Referência: 85800000000000000000...
+Total BRL 86.05

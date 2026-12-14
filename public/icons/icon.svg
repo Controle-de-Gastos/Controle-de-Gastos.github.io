@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <!-- Ícone do Gastos: a bolha de líquido verde (Orb, paleta pal-green) sobre o fundo Noite v4 #090D22.
+       Fonte dos PNGs de public/icons/ (scripts/icons.mjs). A bolha usa o desenho 220 × 220 do Orb.tsx. -->
+  <defs>
+    <radialGradient id="bg" cx=".5" cy=".42" r=".75">
+      <stop offset="0" stop-color="#121A3E"/>
+      <stop offset="1" stop-color="#090D22"/>
+    </radialGradient>
+    <radialGradient id="glow" cx=".5" cy=".5" r=".5">
+      <stop offset=".55" stop-color="#3DDC97" stop-opacity=".38"/>
+      <stop offset="1" stop-color="#3DDC97" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="c"><circle cx="110" cy="110" r="100"/></clipPath>
+    <linearGradient id="l" x1="0" y1="0" x2="0" y2="220" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#CFF9E6"/>
+      <stop offset=".45" stop-color="#3DDC97"/>
+      <stop offset="1" stop-color="#0F8A5A"/>
+    </linearGradient>
+    <radialGradient id="d" cx=".5" cy=".45" r=".55">
+      <stop offset=".62" stop-color="#000" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000" stop-opacity=".42"/>
+    </radialGradient>
+    <radialGradient id="s" cx=".3" cy=".22" r=".32">
+      <stop offset="0" stop-color="#fff" stop-opacity=".75"/>
+      <stop offset=".5" stop-color="#fff" stop-opacity=".12"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="r" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".55"/>
+      <stop offset=".45" stop-color="#fff" stop-opacity=".05"/>
+      <stop offset="1" stop-color="#fff" stop-opacity=".35"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <circle cx="256" cy="268" r="236" fill="url(#glow)"/>
+  <g transform="translate(64.6 64.6) scale(1.74)">
+    <circle cx="110" cy="110" r="100" fill="#fff" fill-opacity=".045"/>
+    <g clip-path="url(#c)">
+      <path d="M0 92 C 36 104, 72 104, 110 92 S 182 80, 220 92 L220 220 L0 220 Z" fill="#3DDC97" fill-opacity=".45"/>
+      <path d="M0 100 C 38 88, 74 88, 110 99 S 182 111, 220 98 L220 220 L0 220 Z" fill="url(#l)"/>
+      <path d="M0 100 C 38 88, 74 88, 110 99 S 182 111, 220 98" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="1.6" stroke-linecap="round"/>
+      <g fill="#fff" fill-opacity=".5">
+        <circle cx="72" cy="150" r="3.2"/>
+        <circle cx="84" cy="128" r="2"/>
+        <circle cx="142" cy="166" r="2.6"/>
+        <circle cx="152" cy="132" r="1.6"/>
+      </g>
+      <circle cx="110" cy="110" r="100" fill="url(#d)"/>
+    </g>
+    <ellipse cx="76" cy="56" rx="38" ry="24" fill="url(#s)" transform="rotate(-28 76 56)"/>
+    <path d="M168 150 A 70 70 0 0 1 132 182" fill="none" stroke="#fff" stroke-opacity=".28" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="110" cy="110" r="100" fill="none" stroke="url(#r)" stroke-width="1.4"/>
+  </g>
+</svg>

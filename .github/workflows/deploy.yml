@@ -1,0 +1,53 @@
+# Publica o app no GitHub Pages a cada push na main (ou manualmente). Sem segredos: só o token do próprio workflow.
+name: Publicar no GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Padrão: só leitura. O job de publicação pede o que precisa (pages + id-token) só para ele.
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  # Caminho do app no site: '/' para a raiz do site (organização própria, repositório <org>.github.io, ou domínio
+  # próprio); '/gastos/' para um site de projeto (https://<usuário>.github.io/gastos/). Único lugar a mudar.
+  GASTOS_BASE: /
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run check:repo
+      - run: npx vitest run
+      # tsc --noEmit, vite build e a conferência do build (scripts/check-build.mjs)
+      - run: npm run build
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

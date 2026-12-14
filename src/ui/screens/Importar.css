@@ -1,0 +1,23 @@
+/* Tela Importar, no tema Noite v4: cartões de vidro, resumo por arquivo, listas da conciliação. */
+.im .card p:last-child { margin-bottom: 0; }
+.im-intro b { color: var(--text); font-weight: 500; }
+.im-files li { padding: 11px 0; }
+.im-file { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.im-file b { font-weight: 500; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.im-file span { flex: none; font-size: 11.5px; color: var(--muted); }
+.im .im-sum { margin: 4px 0 0; font-size: 12.5px; color: var(--soft); }
+.im-files .alert { margin: 4px 0 0; line-height: 1.45; }
+.im-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.im-row > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.im-seg { flex: none; padding: 3px; }
+.im-seg button { flex: none; height: 32px; padding: 0 12px; font-size: 12px; }
+.im-details { margin-top: 18px; }
+.im-details summary { cursor: pointer; font-size: 13px; font-weight: 500; color: var(--soft); }
+.im-details .list { margin-top: 6px; max-height: 320px; overflow-y: auto; }
+.im .im-hint { margin: 8px 4px 0; }
+.im-ft { display: flex; gap: 10px; margin-top: 18px; }
+.im-ft .btn-primary { flex: 1; }
+.im-ft.two .btn-quiet { flex: none; height: 52px; border-radius: 26px; }
+.im-ft .btn-quiet:only-child { flex: 1; height: 52px; border-radius: 26px; }
+.gc-q { font-size: 16px !important; color: var(--text) !important; }
+.im-out li { padding: 12px 0; }

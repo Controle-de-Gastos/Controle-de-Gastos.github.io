@@ -1,0 +1,8 @@
+PESSOA A
++1.800,00 BRL
+10 de novembro de 2026 às 7:53 PM
+Detalhes
+Status Concluída
+De PESSOA A
+Tipo Transferência Pix
+ID de identificação 00000000000000000000000xxx...

@@ -1,0 +1,17 @@
+node_modules/
+dist/
+.superpowers/
+amostras-privadas/
+*.xlsx
+*.pdf
+*.local
+.env*
+*.png
+*.jpg
+*.heic
+backup-*.json
+!tests/fixtures/*.xlsx
+.claude/
+public/ocr/
+public/pdf/
+!public/icons/*.png

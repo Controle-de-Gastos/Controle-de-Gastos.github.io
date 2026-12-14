@@ -1,0 +1,19 @@
+PESSOA A
+-1,00 BRL
+12 de dezembro de 2026 às 8:39 PM
+Transação criada
+12 de dezembro de 2026 às 8:39 PM
+Estamos processando sua transação
+12 de dezembro de 2026 às 8:39 PM
+Sua transação está a caminho
+12 de dezembro de 2026 às 8:39 PM
+O dinheiro foi enviado ao destinatário
+12 de dezembro de 2026 às 8:39 PM
+Detalhes da transação Ver o detalhamento
+BRL -1,00 BRL
+Detalhes
+Status Concluída
+Enviado para PESSOA A
+Tipo Transferência Pix
+ID de identificação 00000000000000000000xxxxxxx...
+Ver recibo

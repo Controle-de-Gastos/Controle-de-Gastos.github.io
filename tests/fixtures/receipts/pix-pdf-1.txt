@@ -1,0 +1,16 @@
+Comprovante de pagamento
+12/12/26 - 20:39 hs
+BRL 1.00
+Pagador TITULAR TESTE
+Instituição Astro Instituição de Pagamento Ltda
+Agência 0000
+Conta 000000000
+CPF / CNPJ --0000000--
+Recebedor TITULAR TESTE
+Instituição BEPAY INSTITUICAO DE PAGAMENTO S.A.
+Agência 0
+Conta 0000000000
+CPF / CNPJ --0000000--
+Tipo de transação PIX
+Id da transação
+00000000000000000000xxxxxxxxxxx

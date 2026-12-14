@@ -1,0 +1,11 @@
+Comprovante de Transferência
+08/12/26 - 17:39 hs
+BRL 456.70
+Enviado por TITULAR TESTE
+Entidade AstroPay
+Astrotag $AstroTagTeste
+Destinatário PESSOA B
+Entidade AstroPay
+Astrotag $pessoab
+Id da transação
+0000000x0x0x0000x0000xx000x00xx0xx

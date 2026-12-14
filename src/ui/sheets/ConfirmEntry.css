@@ -1,0 +1,94 @@
+/* Folha de registro (falado / comprovante) e o aviso depois de salvar, no tema Noite v4: vidro escuro, cantos 28px. */
+.ce-back {
+  position: fixed; inset: 0; z-index: 30; display: flex; align-items: flex-end; justify-content: center;
+  background: rgba(5,8,24,.55); animation: ce-fade .2s ease-out;
+}
+.ce-sheet {
+  width: 100%; max-width: 520px; max-height: calc(100dvh - max(24px, env(safe-area-inset-top)));
+  overflow-y: auto; overscroll-behavior: contain;
+  padding: 14px 18px calc(18px + env(safe-area-inset-bottom));
+  border-radius: 28px 28px 0 0; background: rgba(18,22,48,.92);
+  border: 1px solid rgba(255,255,255,.1); border-bottom: 0;
+  backdrop-filter: blur(24px) saturate(170%); -webkit-backdrop-filter: blur(24px) saturate(170%);
+  box-shadow: 0 -20px 60px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.09);
+  animation: ce-up .32s cubic-bezier(.3,1.2,.5,1);
+}
+@keyframes ce-fade { from { opacity: 0; } }
+@keyframes ce-up { from { transform: translateY(40px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .ce-back, .ce-sheet { animation: none; } }
+
+.ce-hd { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.ce-hd h2 { margin: 0; font-size: 17px; font-weight: 500; letter-spacing: -.2px; }
+.ce-x { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; color: var(--soft); background: rgba(255,255,255,.06); }
+.ce-x svg { width: 18px; height: 18px; }
+
+.ce-body { display: flex; flex-direction: column; gap: 12px; }
+.ce-lbl { font-size: 12.5px; color: var(--muted); }
+.ce-p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--soft); }
+.ce-err { margin: 0; font-size: 12.5px; color: var(--red); }
+.ce-sheet .note { margin: 0; }
+
+/* Campos: 16px no mínimo, senão o iPhone dá zoom ao focar */
+.ce-say, .ce-field input, .ce-field select, .ce-amount input {
+  font: inherit; font-size: 16px; color: var(--text); background: rgba(255,255,255,.05);
+  border: 1px solid rgba(255,255,255,.1); border-radius: 16px; outline: none; width: 100%;
+}
+.ce-say { padding: 12px 14px; resize: none; line-height: 1.45; }
+.ce-say:focus, .ce-field input:focus, .ce-field select:focus, .ce-amount input:focus { border-color: rgba(140,123,255,.7); }
+.ce-say::placeholder, .ce-field input::placeholder { color: var(--faint); }
+
+.ce-amount { display: flex; align-items: center; gap: 10px; padding: 4px; border-radius: 22px; transition: box-shadow .3s, background .3s; }
+.ce-amount input { flex: 1; min-width: 0; height: 64px; padding: 0 14px; font-family: var(--font-num); font-weight: 200; font-size: 40px; letter-spacing: -.04em; font-variant-numeric: tabular-nums; background: none; border-color: transparent; }
+.ce-cur { flex: none; height: 44px; min-width: 64px; padding: 0 14px; border-radius: 22px; font-size: 14px; font-weight: 600; letter-spacing: .04em; color: #fff; }
+.ce-guess { margin-top: -6px !important; padding-left: 8px; }
+
+.ce-est { margin: -4px 0 0; padding-left: 8px; display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; font-size: 14px; color: var(--soft); }
+.ce-est b { font-weight: 500; color: var(--text); }
+.ce-est span { font-size: 11.5px; color: var(--muted); }
+.ce-est.none { font-size: 12.5px; color: var(--amber); }
+.tag { font-style: normal; font-size: 10.5px; font-weight: 600; letter-spacing: .03em; padding: 3px 8px; border-radius: 10px; color: var(--amber); background: rgba(255,181,71,.12); }
+.tag.exact { color: var(--green); background: rgba(61,220,151,.12); }
+
+.ce-field { display: flex; flex-direction: column; gap: 5px; flex: 1; min-width: 0; border-radius: 18px; transition: box-shadow .3s; }
+.ce-field > span { font-size: 11.5px; color: var(--muted); padding-left: 4px; }
+.ce-field input, .ce-field select { height: 46px; padding: 0 12px; }
+.ce-field select { appearance: none; -webkit-appearance: none; }
+.ce-field select option { background: #12162f; }
+.ce-field input[type="datetime-local"] { font-size: 16px; min-width: 0; }
+.ce-row { display: flex; gap: 10px; }
+
+/* Destaque do que pede conferência: âmbar, como o ritmo "Atenção" */
+.ce-check { box-shadow: 0 0 0 2px var(--amber), 0 0 18px rgba(255,181,71,.35); }
+.ce-amount.ce-check { background: rgba(255,181,71,.06); }
+.ce-review { display: flex; align-items: center; gap: 10px; padding: 10px 10px 10px 14px; border-radius: 18px; font-size: 13px; line-height: 1.4; color: #FFE7AE; background: rgba(255,181,71,.1); border: 1px solid rgba(255,181,71,.3); }
+.ce-review span { flex: 1; }
+.ce-review .btn-quiet { flex: none; height: 38px; color: #fff; }
+
+.ce-seg { display: flex; gap: 4px; padding: 4px; border-radius: 22px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.08); }
+.ce-seg button { flex: 1; height: 38px; border-radius: 18px; font-size: 13px; font-weight: 500; color: var(--muted); transition: background .2s, color .2s; }
+.ce-seg button.on { color: #fff; background: rgba(255,255,255,.12); box-shadow: inset 0 1px 0 rgba(255,255,255,.12); }
+
+.ce-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ce-chips button { height: 34px; padding: 0 13px; border-radius: 17px; font-size: 12.5px; color: var(--soft); background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.08); }
+.ce-chips button.on { color: #fff; background: rgba(140,123,255,.28); border-color: rgba(140,123,255,.6); }
+
+.ce-ft { display: flex; gap: 10px; margin-top: 4px; }
+.ce-ft .btn-primary { flex: 1; }
+.ce-ft.two .btn-quiet { flex: none; height: 52px; border-radius: 26px; }
+.ce-why { text-align: center; margin-top: -4px !important; }
+
+.ce-reading p { margin: 0 0 10px; font-size: 14px; color: var(--soft); }
+.ce-reading .note { margin-top: 10px; }
+.ce-bar { height: 8px; border-radius: 4px; background: rgba(255,255,255,.08); overflow: hidden; }
+.ce-bar i { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, #8C7BFF, #22C7F5); transition: width .3s; }
+
+/* Foco "emprestado" para o teclado abrir já no toque (iOS só abre o teclado dentro do gesto) */
+.ce-proxy { position: fixed; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; font-size: 16px; border: 0; padding: 0; pointer-events: none; }
+
+/* Aviso depois de salvar */
+.toast {
+  position: fixed; left: 14px; right: 14px; bottom: calc(88px + env(safe-area-inset-bottom)); z-index: 25;
+  max-width: 460px; margin: 0 auto; padding: 13px 16px; border-radius: 20px; font-size: 13px; line-height: 1.45; color: var(--text);
+  background: rgba(18,22,48,.88); animation: ce-up .3s cubic-bezier(.3,1.2,.5,1);
+}
+@media (prefers-reduced-motion: reduce) { .toast { animation: none; } }

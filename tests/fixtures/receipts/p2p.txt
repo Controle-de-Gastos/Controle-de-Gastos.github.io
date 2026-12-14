@@ -1,0 +1,7 @@
+PESSOA B
+-456,70 BRL
+8 de dezembro de 2026 às 2:39 PM
+Detalhes
+Status Concluída
+Enviado para PESSOA B
+Tipo Transferência AstroPay
