@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { matchFixedBills, suggestions, upcomingBills } from '../src/core/recurring';
-import { cycles } from '../src/core/budget';
+import { applyCycleRule, cycles } from '../src/core/budget';
 import { defaultSettings, settingsForCycle, type FixedBill, type Settings } from '../src/core/settings';
 import type { Txn, Kind } from '../src/core/model';
 import type { Rule } from '../src/core/rules';
@@ -101,6 +101,14 @@ describe('sugestões', () => {
     const s = defaultSettings();
     const txns = [salary('2026-12-10'), salary('2026-12-20', 250000)];
     expect(suggestions(txns, s, cycles(txns, s, '2026-12-25')).filter((x) => x.type === 'salaryChanged')).toEqual([]);
+  });
+
+  it('ciclo sempre no dia 1: o salário diferente na janela ainda vira salaryChanged, no ciclo em que caiu', () => {
+    const s = applyCycleRule(defaultSettings(), { mode: 'fixed', day: 1 }, '0000-01-01');
+    const txns = [salary('2026-11-08'), salary('2026-12-09', 195000), salary('2026-12-20', 250000)];
+    const cs = cycles(txns, s, '2026-12-25');
+    expect(cs.map((c) => c.start)).toEqual(['2026-11-01', '2026-12-01']);
+    expect(suggestions(txns, s, cs).filter((x) => x.type === 'salaryChanged')).toEqual([{ type: 'salaryChanged', amount: 195000, cycle: '2026-12-01' }]);
   });
 
   it('groupCategory agrupa sem categoria pelo estabelecimento normalizado', () => {

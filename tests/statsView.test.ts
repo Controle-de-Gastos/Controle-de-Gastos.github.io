@@ -72,7 +72,7 @@ describe('statsView', () => {
     expect(v.bubbles.map((b) => [b.label, b.value])).toEqual([['Compras online', 'R$ 336'], ['Delivery', 'R$ 50'], ['Transporte', 'R$ 6']]);
     const [a, b] = v.bubbles;
     expect((a.r * a.r) / (b.r * b.r)).toBeCloseTo(33600 / 5000, 1); // área ∝ gasto
-    expect(v.merchants).toEqual([
+    expect(v.merchants.map(({ name, value, count }) => ({ name, value, count }))).toEqual([
       { name: 'Temu', value: 'R$ 336,00', count: 2 },
       { name: 'Uber Eats', value: 'R$ 50,00', count: 1 },
       { name: 'Uber', value: 'R$ 6,00', count: 1 },

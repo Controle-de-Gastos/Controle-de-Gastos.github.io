@@ -4,9 +4,11 @@ import type { BudgetClass, Kind, Txn } from '../core/model';
 import { addDays, dayOf } from '../core/dates';
 import { formatBRL, parseNumberPtBr, toMinor } from '../core/money';
 import { normalizeMerchant, payeeKey } from '../core/merchant';
-import { moveBillStart, settingsForCycle, usablePayee, type FixedBill, type Settings, type SettingsVersion } from '../core/settings';
-import { changeFrom, plannedOf } from '../core/budget';
-import { monthYear, thousands } from './fmt';
+import { moveBillStart, settingsForCycle, usablePayee, versionAt, type FixedBill, type Settings, type SettingsVersion } from '../core/settings';
+import {
+  applyCycleRule, changeFrom, cycleOf, cycleRuleAt, cycleRuleOf, cycles, openingField, plannedOf, ruleChangeFrom, type Cycle, type CycleRule,
+} from '../core/budget';
+import { monthName, monthYear, shortDay, thousands } from './fmt';
 import type { Rule } from '../core/rules';
 import type { Suggestion } from '../core/recurring';
 import { REST_BILL_NAME } from '../core/importFlow';
@@ -48,6 +50,10 @@ export function billRows(s: Settings, cycleStart: string, txns: Txn[]): { rows: 
   };
 }
 
+/** A regra de abertura gravada numa versão (como `cycleRuleAt`). */
+const ruleOf = (v: SettingsVersion, s: Settings): CycleRule =>
+  (v.cycleMode === 'fixed' && v.fixedDay ? { mode: 'fixed', day: v.fixedDay } : { mode: 'salary', day: v.cycleDay ?? s.defaultCycleDay });
+
 const savingsText = (v: SettingsVersion) => (v.savings.type === 'abs' ? formatBRL(v.savings.value) : `${String(v.savings.value).replace('.', ',')}%`);
 
 /** "Aluguel: R$ 450,00 → R$ 480,00 em jan/2027" e afins, da mudança mais nova para a mais antiga. */
@@ -58,8 +64,13 @@ export function historyLines(s: Settings): string[] {
     const a = vs[i - 1], b = vs[i], when = monthOf(b.fromCycle);
     if (a.salary !== b.salary) events.push({ key: b.fromCycle, text: `Salário: ${formatBRL(a.salary)} → ${formatBRL(b.salary)} em ${when}` });
     if (savingsText(a) !== savingsText(b)) events.push({ key: b.fromCycle, text: `Guardar: ${savingsText(a)} → ${savingsText(b)} em ${when}` });
-    const da = a.cycleDay ?? s.defaultCycleDay, db = b.cycleDay ?? s.defaultCycleDay;
-    if (da !== db) events.push({ key: b.fromCycle, text: `Dia padrão do ciclo: ${da} → ${db} em ${when}` });
+    const ra = ruleOf(a, s), rb = ruleOf(b, s);
+    if (ra.mode !== rb.mode || ra.day !== rb.day) {
+      const text = rb.mode === 'salary'
+        ? (ra.mode === 'fixed' ? `Ciclo: volta a abrir pelo PIX do salário em ${when}` : `Dia padrão do ciclo: ${ra.day} → ${rb.day} em ${when}`)
+        : ra.mode === 'fixed' ? `Ciclo: abre sempre no dia ${rb.day} em ${when}` : `Ciclo: passa a abrir sempre no dia ${rb.day} em ${when}`;
+      events.push({ key: b.fromCycle, text });
+    }
   }
   // uma conta pode estar em pedaços (o agregado se divide quando uma conta real entra): id e id@ciclo
   const lineages = new Map<string, FixedBill[]>();
@@ -217,4 +228,83 @@ export const CYCLE_DAY_MAX = 12;
 export function cycleDayOptions(current: number): number[] {
   const days = Array.from({ length: CYCLE_DAY_MAX - CYCLE_DAY_MIN + 1 }, (_, i) => CYCLE_DAY_MIN + i);
   return days.includes(current) ? days : [...days, current].sort((a, b) => a - b);
+}
+
+/** Dia fixo do ciclo: 1 a 28 (29, 30 e 31 não existem em todo mês). */
+export const FIXED_DAY_MIN = 1;
+export const FIXED_DAY_MAX = 28;
+export const fixedDayOptions = (): number[] => Array.from({ length: FIXED_DAY_MAX - FIXED_DAY_MIN + 1 }, (_, i) => FIXED_DAY_MIN + i);
+
+/** "Ciclo atual: 8 dez a 9 jan". */
+export const cycleSummary = (c: Pick<Cycle, 'start' | 'end'>) => `Ciclo atual: ${shortDay(c.start)} a ${shortDay(c.end)}`;
+
+const ruleSentence = (r: CycleRule) => (r.mode === 'fixed' ? `sempre no dia ${r.day}` : 'pelo PIX do salário');
+
+/**
+ * Troca de regra já marcada para depois do ciclo atual (o que começou em `currentStart`), com quantos dias fica o ciclo
+ * até ela: "A partir de 28 jan: sempre no dia 28 (este ciclo fica com 49 dias)"; null se não há.
+ */
+export function scheduledRule(s: Settings, currentStart: string, txns: Txn[]): string | null {
+  const now = cycleRuleOf(s, currentStart);
+  const vs = [...s.versions].filter((v) => v.fromCycle > currentStart).sort((x, y) => (x.fromCycle < y.fromCycle ? -1 : 1));
+  for (const v of vs) {
+    // a regra vale pelo mês: a que vale no mês da versão (uma do mesmo mês pode ter sido substituída)
+    const ym = v.fromCycle.slice(0, 7);
+    const r = cycleRuleAt(s, ym);
+    if (r.mode === now.mode && r.day === now.day) continue;
+    // pelo salário nos dois: só mudou o dia padrão (sem salário entre os dias 4 e 12)
+    if (r.mode === 'salary' && now.mode === 'salary') return `Dia padrão do ciclo: ${now.day} → ${r.day} a partir de ${monthYear(v.fromCycle)}`;
+    const opens = openingField(versionAt(s, `${ym}-28`), 'opensFrom');
+    if (!opens) return `A partir de ${monthYear(v.fromCycle)}: ${ruleSentence(r)}`;
+    const before = cycles(txns, s, opens, currentStart).find((x) => x.end === addDays(opens, -1));
+    const length = before ? ` (${before.start === currentStart ? 'este ciclo' : 'o próximo ciclo'} fica com ${before.days} dias)` : '';
+    return `A partir de ${shortDay(opens)}: ${ruleSentence(r)}${length}`;
+  }
+  return null;
+}
+
+/** "31 dias"; fora de 28 a 31, diz que o ciclo é mais longo ou mais curto e que o orçamento do mês é o mesmo. */
+export function cycleLength(days: number): string {
+  if (days >= 28 && days <= 31) return `${days} dias`;
+  return `${days} dias: ciclo mais ${days > 31 ? 'longo' : 'curto'} que o normal; o orçamento do mês é o mesmo`;
+}
+
+/** Aviso de ciclo de transição com mais de 31 dias (a conta mensal pode vencer duas vezes nele). */
+const LONG_CYCLE = 'Contas fixas que vencem duas vezes nesse ciclo vão contar a segunda vez como gasto do dia a dia.';
+/** O aviso sugerindo "Só do próximo" (na opção "deste ciclo", quando a outra fica com até 31 dias). */
+export const LONG_CYCLE_WARNING = `${LONG_CYCLE} Se preferir, escolha 'Só do próximo' ou um dia mais próximo do atual.`;
+/** O aviso sem sugerir a outra opção. */
+export const LONG_CYCLE_WARNING_DAY = `${LONG_CYCLE} Se preferir, escolha um dia mais próximo do atual.`;
+
+/** Ajustes com a regra nova e o ciclo de transição (o atual em 'this', o próximo em 'next'), sem lançamentos também. */
+function transition(txns: Txn[], s: Settings, today: string, current: Pick<Cycle, 'start'>, rule: CycleRule, when: 'this' | 'next'): { settings: Settings; cycle?: Cycle } {
+  const at = ruleChangeFrom(s, current.start, when, rule, today);
+  const settings = applyCycleRule(s, rule, at);
+  const cs = cycles(txns, settings, at.opensFrom > today ? at.opensFrom : today, current.start);
+  const i = cs.findIndex((x) => x.start === current.start);
+  return { settings, cycle: when === 'this' ? cs[i] ?? cycleOf(today, cs) : i >= 0 ? cs[i + 1] : undefined };
+}
+
+/**
+ * Trocar como o ciclo abre (modo ou dia fixo), "a partir deste ciclo" ou "só do próximo" (`ruleChangeFrom`): os ajustes
+ * novos e a frase com o ciclo de transição de verdade (de quando a quando, quantos dias), com o aviso se passa de 31
+ * dias (sugere "Só do próximo" só na outra opção e se ela fica com até 31 dias). O início do ciclo atual nunca muda; o
+ * que depende do salário chegar é "previsto". Sem lançamentos também.
+ */
+export function ruleChoice(txns: Txn[], s: Settings, today: string, current: Pick<Cycle, 'start'>, rule: CycleRule, when: 'this' | 'next'): { settings: Settings; text: string } {
+  const { settings, cycle } = transition(txns, s, today, current, rule, when);
+  const after = `Depois, o ciclo abre ${ruleSentence(rule)}.`;
+  const range = (x: Cycle, guess: boolean) => `vai de ${shortDay(x.start)} a ${shortDay(x.end)} (${guess ? 'previsto, ' : ''}${cycleLength(x.days)})`;
+  const warn = (x: Cycle) => {
+    if (x.days <= 31) return '';
+    const other = when === 'this' ? transition(txns, s, today, current, rule, 'next').cycle : undefined;
+    return ` ${other && other.days <= 31 ? LONG_CYCLE_WARNING : LONG_CYCLE_WARNING_DAY}`;
+  };
+  if (when === 'this') {
+    if (!cycle) return { settings, text: after };
+    return { settings, text: `Este ciclo ${range(cycle, rule.mode === 'salary')}. ${after}${warn(cycle)}` };
+  }
+  if (!cycle) return { settings, text: `Este ciclo fica como está. ${after}` };
+  const guess = rule.mode === 'salary' || cycleRuleOf(settings, cycle.start).mode === 'salary';
+  return { settings, text: `Este ciclo fica como está. O próximo ${range(cycle, guess)}. ${after}${warn(cycle)}` };
 }

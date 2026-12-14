@@ -54,10 +54,19 @@
 .ce-field input, .ce-field select { height: 46px; padding: 0 12px; }
 .ce-field select { appearance: none; -webkit-appearance: none; }
 .ce-field select option { background: #12162f; }
-/* Data e hora: o iPhone desenha o valor centrado e mais largo ("13 de dez. de 2026 23:35"); alinhado à esquerda, sem
-   largura mínima própria, e com espaço: a linha quebra quando os dois campos não cabem lado a lado. */
-.ce-field input[type="datetime-local"] { font-size: 16px; min-width: 0; display: block; text-align: left; -webkit-appearance: none; appearance: none; }
-.ce-field input[type="datetime-local"]::-webkit-date-and-time-value { text-align: left; margin: 0; }
+/* Data e hora: o iPhone desenha o valor do campo nativo no formato do aparelho (12 h) e preso em cima. A face é nossa
+   (pt-BR, 24 h, centrada na altura); o campo nativo fica por cima, invisível, e abre o seletor no toque. */
+.ce-field > span.ce-pick { position: relative; display: block; height: 46px; padding: 0; font-size: 16px; color: var(--text); }
+.ce-face {
+  display: flex; align-items: center; height: 46px; padding: 0 12px; box-sizing: border-box; white-space: nowrap; overflow: hidden;
+  font-size: 16px; line-height: 1; color: var(--text); background: rgba(255,255,255,.05);
+  border: 1px solid rgba(255,255,255,.1); border-radius: 16px; font-variant-numeric: tabular-nums; pointer-events: none;
+}
+.ce-pick:focus-within .ce-face { border-color: rgba(140,123,255,.7); }
+.ce-field .ce-pick input {
+  position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0;
+  font-size: 16px; min-width: 0; -webkit-appearance: none; appearance: none; cursor: pointer;
+}
 .ce-row { display: flex; flex-wrap: wrap; gap: 10px; }
 .ce-row > .ce-field { flex: 1 1 140px; }
 .ce-row > .ce-field.ce-when { flex-basis: 200px; }

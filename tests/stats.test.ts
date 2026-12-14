@@ -7,7 +7,7 @@ import { detectNuances } from '../src/core/alerts';
 import { estimateBrl } from '../src/core/fx';
 import { spentVariable, cycles, cycleOf, dayStatus, plannedOf } from '../src/core/budget';
 import { defaultSettings } from '../src/core/settings';
-import { statsFor } from '../src/core/stats';
+import { statsFor, statsParts } from '../src/core/stats';
 import type { Txn } from '../src/core/model';
 
 const SET = defaultSettings();
@@ -151,6 +151,16 @@ describe('statsFor (bordas)', () => {
     expect(statsFor(r, [buy, rev], 5000, {}, SET).feesBrl).toBe(0);
     const old = clp('o', '2026-08-10', -10250, { feeMinor: 0, brl: -1025 });
     expect(statsFor({ from: '2026-08-10', to: '2026-08-10' }, [old], 5000, {}, SET).feesBrl).toBe(0);
+  });
+
+  it('statsParts no ciclo real: soma = total, por categoria = byCategory', () => {
+    const cyc = cycleOf('2026-11-30', cycles(txns, SET, '2026-11-30'))!;
+    const r = { from: cyc.start, to: '2026-11-30' };
+    const planned = plannedOf(SET, cyc.start, txns);
+    const s = statsFor(r, txns, cyc.budget, planned, SET);
+    const parts = statsParts(r, txns, planned, SET);
+    expect(sum(parts.map((p) => p.spent))).toBe(s.total);
+    for (const c of s.byCategory) expect(sum(parts.filter((p) => p.category === c.category).map((p) => p.spent))).toBe(c.spent);
   });
 
   it('bate com dayStatus no ciclo real (total e byDay)', () => {

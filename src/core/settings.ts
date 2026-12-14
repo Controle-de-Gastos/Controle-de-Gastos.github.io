@@ -22,6 +22,22 @@ export interface SettingsVersion {
   fromCycle: string; salary: number; savings: { type: 'abs' | 'pct'; value: number }; variableOverride?: number;
   /** Dia em que o ciclo abre sem salário na janela (dia 4 a 12); sem ele, vale `Settings.defaultCycleDay`. */
   cycleDay?: number;
+  /**
+   * Como o ciclo abre: 'salary' (sem o campo, como nos ajustes antigos) pelo PIX do salário entre os dias 4 e 12;
+   * 'fixed' sempre no dia `fixedDay` (1 a 28) de cada mês, sem olhar o salário.
+   */
+  cycleMode?: 'salary' | 'fixed';
+  fixedDay?: number;
+  /**
+   * Primeira abertura pela regra desta versão ("AAAA-MM-DD"), gravada na troca de regra: nos meses antes dela nenhum
+   * ciclo abre (o ciclo de antes vai até a véspera dela), para nenhum ciclo ter menos de 20 dias nem terminar antes de hoje.
+   */
+  opensFrom?: string;
+  /**
+   * Troca de regra que abre ainda no mês antes desta versão (dia fixo depois da abertura de antes): o dia dessa abertura
+   * a mais. Só vale na versão que manda no mês seguinte a ele.
+   */
+  opensEarly?: string;
 }
 export interface Settings { versions: SettingsVersion[]; bills: FixedBill[]; defaultCycleDay: number; paidMarks?: PaidMark[] }
 
@@ -85,11 +101,30 @@ export function settingsForCycle(s: Settings, cycleStart: string, txns: Txn[]): 
   return { salary: v.salary, fixedTotal, savings, variable, bills };
 }
 
-/** Cria/substitui a versão que começa em fromCycle, herdando o resto da vigente; nunca altera as anteriores. */
+const sameValue = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * Cria/substitui a versão que começa em fromCycle, herdando o resto da vigente; nunca altera as anteriores. Nas versões
+ * de depois (marcadas para ciclos seguintes), cada campo mudado segue enquanto elas só carregavam a cópia do valor de
+ * antes; a primeira com um valor diferente (escolhido de propósito) fica, e as seguintes também. O dia padrão do salário
+ * não entra numa versão com o ciclo sempre no mesmo dia (nem nas depois dela).
+ */
 export function applyChange(s: Settings, change: Partial<SettingsVersion>, fromCycle: string): Settings {
   const prev = versionAt(s, fromCycle);
   const next: SettingsVersion = { ...prev, ...change, fromCycle };
-  const versions = s.versions.filter((v) => v.fromCycle !== fromCycle).concat(next)
+  const keys = (Object.keys(change) as (keyof SettingsVersion)[]).filter((k) => k !== 'fromCycle');
+  const carrying = new Set(keys);
+  const later = s.versions.filter((v) => v.fromCycle > fromCycle).sort((a, b) => (a.fromCycle < b.fromCycle ? -1 : 1)).map((v) => {
+    const out: SettingsVersion = { ...v };
+    for (const k of keys) {
+      if (!carrying.has(k)) continue;
+      if ((k === 'cycleDay' && v.cycleMode === 'fixed') || !sameValue(v[k], prev[k])) { carrying.delete(k); continue; }
+      (out as unknown as Record<string, unknown>)[k] = change[k];
+      if (out[k] === undefined) delete out[k];
+    }
+    return out;
+  });
+  const versions = s.versions.filter((v) => v.fromCycle < fromCycle).concat(next, later)
     .sort((a, b) => (a.fromCycle < b.fromCycle ? -1 : 1));
   return { ...s, versions };
 }

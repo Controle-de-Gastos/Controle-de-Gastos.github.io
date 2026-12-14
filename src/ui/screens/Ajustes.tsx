@@ -1,4 +1,4 @@
-// Ajustes: Salário e contas, dia padrão do ciclo, categorias, regras aprendidas, backup, privacidade e "Apagar tudo".
+// Ajustes: Salário e contas, como o ciclo abre (pelo salário ou sempre no mesmo dia), categorias, regras aprendidas, backup, privacidade e "Apagar tudo".
 // Cada item abre uma subtela com "‹ Ajustes" para voltar. Toda gravação passa por `onCommit` (uma transação, só o que
 // mudou); a troca de categoria de um estabelecimento marca as linhas como 'manual' e vira regra.
 import { useEffect, useMemo, useState } from 'preact/hooks';
@@ -7,10 +7,12 @@ import { DatabaseBusy, type Db } from '../../data/db';
 import type { ImportState } from '../../core/importFlow';
 import { CATEGORIES } from '../../core/merchant';
 import { recategorizeMerchant } from '../../core/rules';
-import { applyChange, settingsForCycle } from '../../core/settings';
-import { changeFrom, cycleDayAt, cycleOf, cycles } from '../../core/budget';
+import { applyChange, settingsForCycle, versionAt } from '../../core/settings';
+import { changeFrom, cycleOf, cycleRuleAt, cycles, ruleMonthOf, type CycleRule } from '../../core/budget';
 import { formatBRL } from '../../core/money';
-import { canWipe, CYCLE_DAY_MAX, CYCLE_DAY_MIN, cycleDayOptions, merchantGroups, ruleLine, WIPE_WORD } from '../ajustesView';
+import {
+  canWipe, CYCLE_DAY_MAX, CYCLE_DAY_MIN, cycleDayOptions, cycleSummary, FIXED_DAY_MAX, fixedDayOptions, merchantGroups, ruleChoice, ruleLine, scheduledRule, WIPE_WORD,
+} from '../ajustesView';
 import { nowInSaoPaulo } from '../today';
 import { Privacidade } from './Privacidade';
 import { AjustesContas, ScopeAsk, type When } from './AjustesContas';
@@ -44,6 +46,7 @@ interface Props {
 const TITLES: Record<AjustesSub, string> = {
   contas: 'Salário e contas', categorias: 'Categorias', regras: 'Regras aprendidas', backup: 'Backup', privacidade: 'Privacidade', apagar: 'Apagar tudo',
 };
+const MODES: [CycleRule['mode'], string][] = [['salary', 'Pelo PIX do salário'], ['fixed', 'Sempre no mesmo dia']];
 const Chevron = () => <svg class="aj-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9.5 6 6 6-6 6" /></svg>;
 
 function Back({ onBack }: { onBack(): void }) {
@@ -70,7 +73,7 @@ export function Ajustes(p: Props) {
   const { state, today, sub, onSub } = p;
   const s = state.settings;
   const [dayErr, setDayErr] = useState('');
-  const [newDay, setNewDay] = useState<number | null>(null); // dia escolhido, esperando "deste ciclo ou do próximo?"
+  const [draft, setDraft] = useState<CycleRule | null>(null); // regra escolhida, esperando "deste ciclo ou do próximo?"
   const [dayBusy, setDayBusy] = useState(false);
   const persisted = usePersistStatus(); // armazenamento protegido (perto do Backup)
 
@@ -101,16 +104,42 @@ export function Ajustes(p: Props) {
   const cs = cycles(state.txns, s, today);
   const current = cycleOf(today, cs) ?? cs[cs.length - 1];
   const variable = settingsForCycle(s, current.start, state.txns).variable;
-  const day = cycleDayAt(s, current.start.slice(0, 7));
-  /** Como as outras mudanças: uma versão a partir deste ciclo ou do próximo; os ciclos passados nunca mudam. */
-  const setDay = async (when: When) => {
-    if (newDay === null) return;
+  const ym = ruleMonthOf(s, current.start); // o mês cuja regra abriu o ciclo atual
+  const rule = cycleRuleAt(s, ym);
+  const kept = versionAt(s, `${ym}-28`); // os dois dias ficam guardados: voltar a um modo traz o dia dele
+  const shown = draft ?? rule;
+  const scheduled = scheduledRule(s, current.start, state.txns); // troca já marcada (à vista também com uma escolha aberta)
+  /** Escolha do modo ou do dia: igual ao que vale, nada a perguntar. */
+  const pick = (r: CycleRule) => setDraft(r.mode === rule.mode && r.day === rule.day ? null : r);
+  const pickMode = (mode: CycleRule['mode']) => pick(mode === 'fixed'
+    ? { mode, day: kept.fixedDay ?? Math.min(FIXED_DAY_MAX, Number(current.start.slice(8, 10))) }
+    : { mode, day: kept.cycleDay ?? s.defaultCycleDay });
+  /**
+   * Dia padrão do salário (o modo não muda): como antes, pode mudar o início do ciclo atual se o salário não veio. Grava só
+   * o dia padrão (applyChange): uma troca para o dia fixo já marcada continua.
+   */
+  const onlyFallback = draft !== null && draft.mode === 'salary' && rule.mode === 'salary';
+  // (sem useMemo: este trecho vem depois do retorno das subtelas; só calcula com uma escolha pendente)
+  const choices = draft && !onlyFallback
+    ? { this: ruleChoice(state.txns, s, today, current, draft, 'this'), next: ruleChoice(state.txns, s, today, current, draft, 'next') }
+    : null;
+  /** Setas no grupo de rádios: o outro modo fica marcado e com o foco. */
+  const onModeKey = (e: KeyboardEvent) => {
+    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
+    e.preventDefault();
+    const m = shown.mode === 'salary' ? 'fixed' : 'salary';
+    pickMode(m);
+    (e.currentTarget as HTMLElement).querySelector<HTMLElement>(`[data-mode="${m}"]`)?.focus();
+  };
+  /** Uma versão a partir deste ciclo ou do próximo; os ciclos passados nunca mudam. */
+  const saveRule = async (when: When) => {
+    if (!draft) return;
     setDayErr('');
     setDayBusy(true);
     try {
-      const from = changeFrom(current.start, s, when, newDay);
-      await p.onCommit(state, { ...state, settings: applyChange(s, { cycleDay: newDay }, from) });
-      setNewDay(null);
+      const settings = onlyFallback ? applyChange(s, { cycleDay: draft.day }, changeFrom(current.start, s, when, draft.day)) : choices![when].settings;
+      await p.onCommit(state, { ...state, settings });
+      setDraft(null);
     } catch {
       setDayErr('Não deu para salvar. Tente de novo.');
     } finally {
@@ -123,17 +152,50 @@ export function Ajustes(p: Props) {
       <h1>Ajustes</h1>
       <ul class="aj-menu card">
         <Item title="Salário e contas" detail={`Variável do ciclo: ${formatBRL(variable)}`} onClick={() => onSub('contas')} />
-        <li class="aj-item static">
-          <label for="aj-day"><b>Dia padrão do ciclo</b><small>Sem o salário entre os dias 4 e 12, o ciclo abre neste dia.</small></label>
-          <select id="aj-day" class="aj-select" disabled={dayBusy} value={String(newDay ?? day)} onChange={(e) => { const d = Number(e.currentTarget.value); setNewDay(d === day ? null : d); }}>
-            {cycleDayOptions(day).map((d) => <option key={d} value={String(d)} disabled={d < CYCLE_DAY_MIN || d > CYCLE_DAY_MAX}>{d}</option>)}
-          </select>
+        <li class="aj-item static aj-cycle">
+          <div class="aj-col">
+            <span id="aj-cycle-t"><b>Como o ciclo abre</b><small class="tab-num">{cycleSummary(current)}</small>
+              {scheduled && <small>{scheduled}</small>}
+            </span>
+            {/* rádio de verdade: só o marcado entra no Tab; as setas trocam (e levam o foco) */}
+            <div class="aj-modes" role="radiogroup" aria-labelledby="aj-cycle-t" onKeyDown={onModeKey}>
+              {MODES.map(([m, label]) => (
+                <button key={m} type="button" role="radio" data-mode={m} aria-checked={shown.mode === m} tabIndex={shown.mode === m ? 0 : -1}
+                  class={shown.mode === m ? 'on' : ''} disabled={dayBusy} onClick={() => pickMode(m)}>{label}</button>
+              ))}
+            </div>
+            {shown.mode === 'salary' ? (
+              <div class="aj-day-row">
+                <label for="aj-day">Se o salário não chegar entre os dias 4 e 12, abre no dia</label>
+                <select id="aj-day" class="aj-select" disabled={dayBusy} value={String(shown.day)} onChange={(e) => pick({ mode: 'salary', day: Number(e.currentTarget.value) })}>
+                  {cycleDayOptions(shown.day).map((d) => <option key={d} value={String(d)} disabled={d < CYCLE_DAY_MIN || d > CYCLE_DAY_MAX}>{d}</option>)}
+                </select>
+              </div>
+            ) : (
+              <div class="aj-day-row">
+                <label for="aj-fixed">Abre todo mês no dia (o PIX do salário não muda o ciclo)</label>
+                <select id="aj-fixed" class="aj-select" disabled={dayBusy} value={String(shown.day)} onChange={(e) => pick({ mode: 'fixed', day: Number(e.currentTarget.value) })}>
+                  {fixedDayOptions().map((d) => <option key={d} value={String(d)}>{d}</option>)}
+                </select>
+              </div>
+            )}
+          </div>
         </li>
-        {newDay !== null && (
+        {draft !== null && (
           <li class="aj-item static aj-day-ask">
             <div class="aj-col">
-              <ScopeAsk busy={dayBusy} onPick={setDay} />
-              <button type="button" class="btn-quiet" disabled={dayBusy} onClick={() => setNewDay(null)}>Cancelar</button>
+              {onlyFallback ? <ScopeAsk busy={dayBusy} onPick={saveRule} /> : choices && (
+                <>
+                  <p class="ce-p aj-ask">A partir de quando? Os ciclos que já passaram não mudam.</p>
+                  <button type="button" class="aj-opt" disabled={dayBusy} onClick={() => saveRule('this')}>
+                    <b>{dayBusy ? 'Salvando…' : 'A partir deste ciclo'}</b><small>{choices.this.text}</small>
+                  </button>
+                  <button type="button" class="aj-opt" disabled={dayBusy} onClick={() => saveRule('next')}>
+                    <b>Só do próximo</b><small>{choices.next.text}</small>
+                  </button>
+                </>
+              )}
+              <button type="button" class="btn-quiet" disabled={dayBusy} onClick={() => setDraft(null)}>Cancelar</button>
             </div>
           </li>
         )}

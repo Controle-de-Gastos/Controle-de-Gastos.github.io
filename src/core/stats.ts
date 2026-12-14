@@ -1,6 +1,6 @@
 import type { Txn } from './model';
 import { addDays, dayOf, daysBetween } from './dates';
-import { spentVariable, cycles } from './budget';
+import { fixedExcessByTxn, spentVariable, cycles } from './budget';
 import { flexibleIds, versionAt, type Settings } from './settings';
 
 export interface Stats {
@@ -20,6 +20,41 @@ const FIXED_EXCESS = 'Contas fixas';
 
 const brlOf = (t: Txn) => t.brl ?? (t.currency === 'BRL' ? t.amount : 0);
 const desc = (a: { spent: number }, b: { spent: number }) => b.spent - a.spent;
+
+/**
+ * Uma parte do gasto: um lançamento variável (estorno negativo) ou o que um pagamento de conta fixa passou do previsto
+ * (`fixedExcess`, categoria "Contas fixas"). `origin`: a compra de origem de um estorno de cartão sem estabelecimento
+ * (ou o próprio lançamento); a categoria e o estabelecimento vêm dela.
+ */
+export interface StatsPart { t: Txn; origin: Txn; spent: number; category: string; merchant?: string; fixedExcess?: true }
+
+function partsOf(range: { from: string; to: string }, inRange: Txn[], txns: Txn[], planned: Record<string, number>, flexible: ReadonlySet<string>): StatsPart[] {
+  const byId = new Map(txns.map((t) => [t.id, t]));
+  // estorno de cartão desconta do estabelecimento/categoria da compra a que está ligado
+  const origin = (t: Txn): Txn => (t.kind === 'cardReversal' && !t.merchant
+    ? t.linkedIds.map((id) => byId.get(id)).find((o) => o?.kind === 'card') ?? t : t);
+  const out: StatsPart[] = [];
+  for (const t of inRange) {
+    if (t.budgetClass !== 'variable') continue;
+    const o = origin(t);
+    out.push({ t, origin: o, spent: -brlOf(t), category: o.category ?? NO_CATEGORY, merchant: o.merchant });
+  }
+  const excess = fixedExcessByTxn(inRange, range.from, range.to, planned, flexible);
+  for (const t of inRange) {
+    if (excess[t.id]) out.push({ t, origin: t, spent: excess[t.id], category: FIXED_EXCESS, fixedExcess: true });
+  }
+  return out;
+}
+
+/**
+ * O gasto de [from, to] lançamento por lançamento, pelas mesmas regras de `statsFor` (a soma é o total; por categoria,
+ * o `byCategory`; por estabelecimento, o `topMerchants`).
+ */
+export function statsParts(range: { from: string; to: string }, txns: Txn[], planned: Record<string, number>, s: Settings): StatsPart[] {
+  if (range.from > range.to) return [];
+  const inRange = txns.filter((t) => { const d = dayOf(t.at); return d >= range.from && d <= range.to; });
+  return partsOf(range, inRange, txns, planned, flexibleIds(s));
+}
 
 /**
  * Agregações do intervalo [from, to] (dias inclusivos, "AAAA-MM-DD"), tudo em minor BRL.
@@ -50,30 +85,18 @@ export function statsFor(range: { from: string; to: string }, txns: Txn[], budge
   const byDay = cumulative.map((c, i) => ({ day: c.day, spent: c.spent - (i ? cumulative[i - 1].spent : 0) }));
   const total = cumulative[n - 1].spent;
 
-  const byId = new Map(txns.map((t) => [t.id, t]));
-  // estorno de cartão desconta do estabelecimento/categoria da compra a que está ligado
-  const origin = (t: Txn): Txn => (t.kind === 'cardReversal' && !t.merchant
-    ? t.linkedIds.map((id) => byId.get(id)).find((o) => o?.kind === 'card') ?? t : t);
-
+  // categorias e estabelecimentos somam as partes (a mesma lista que a tela abre ao tocar numa bolha)
   const cats = new Map<string, number>();
   const merchants = new Map<string, { spent: number; count: number }>();
-  let variableSum = 0;
-  for (const t of inRange) {
-    if (t.budgetClass !== 'variable') continue;
-    const spent = -brlOf(t);
-    variableSum += spent;
-    const o = origin(t);
-    const cat = o.category ?? NO_CATEGORY;
-    cats.set(cat, (cats.get(cat) ?? 0) + spent);
-    if (o.merchant) {
-      const m = merchants.get(o.merchant) ?? { spent: 0, count: 0 };
-      m.spent += spent;
-      if (t.kind === 'card') m.count++;
-      merchants.set(o.merchant, m);
+  for (const p of partsOf(range, inRange, txns, planned, flexible)) {
+    cats.set(p.category, (cats.get(p.category) ?? 0) + p.spent);
+    if (p.merchant) {
+      const m = merchants.get(p.merchant) ?? { spent: 0, count: 0 };
+      m.spent += p.spent;
+      if (p.spent > 0) m.count++; // compras: toda parte positiva (cartão ou PIX), como na lista aberta; estorno não conta
+      merchants.set(p.merchant, m);
     }
   }
-  const excess = total - variableSum;
-  if (excess !== 0) cats.set(FIXED_EXCESS, (cats.get(FIXED_EXCESS) ?? 0) + excess);
 
   // taxa de 2,5%: feeMinor está na moeda da compra; converte pela proporção brl/amount do próprio lançamento
   const fees = inRange.reduce((a, t) => {

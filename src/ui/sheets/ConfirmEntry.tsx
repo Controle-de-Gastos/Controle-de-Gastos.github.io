@@ -13,6 +13,7 @@ import type { Rule } from '../../core/rules';
 import type { FixedBill } from '../../core/settings';
 import { buildEntry, canFlip, initialForm, isCardReceipt, isReceipt, isTransfer, needsMarketRate, reviewFields, reviewMessage, unreadNotice, type Draft, type EntryForm, type ReviewField } from '../entryForm';
 import { nowInSaoPaulo } from '../today';
+import { whenLabel } from '../fmt';
 import { recognize, releaseOcr } from '../../ocr/ocr';
 import { pdfToImages } from '../../ocr/pdf';
 import { readReceiptFiles } from '../readReceipts';
@@ -362,7 +363,11 @@ function EntryCard({ draft, rates, rules, bills, cycleStart, txns, today, many, 
         </label>
         <label class={`ce-field ce-when${hl('at')}`}>
           <span>Quando</span>
-          <input type="datetime-local" value={form.at} onFocus={mark('at')} onInput={(e) => { const v = e.currentTarget.value; if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v)) set({ at: v }); }} />
+          {/* o seletor nativo fica por cima, invisível; a face mostra a data em português, 24 h, centrada */}
+          <span class="ce-pick">
+            <span class="ce-face" aria-hidden="true">{whenLabel(form.at) || 'Escolher'}</span>
+            <input type="datetime-local" value={form.at} onFocus={mark('at')} onInput={(e) => { const v = e.currentTarget.value; if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v)) set({ at: v }); }} />
+          </span>
         </label>
       </div>
 

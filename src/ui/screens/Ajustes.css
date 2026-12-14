@@ -69,6 +69,24 @@
   .aj-back, .aj-item { transition: none; }
 }
 .aj .list.card { padding: 4px 16px; }
+/* Como o ciclo abre: dois modos lado a lado (alvo de 44 px), o dia do modo escolhido embaixo */
+.aj .aj-cycle { display: block; }
+.aj-modes { display: flex; gap: 6px; }
+.aj-modes button {
+  flex: 1 1 0; min-height: 44px; padding: 6px 10px; border-radius: 16px; font-size: 13px; line-height: 1.25; color: var(--soft);
+  background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.08); transition: background .2s, border-color .2s, color .2s;
+}
+.aj-modes button.on { color: #fff; background: rgba(140,123,255,.28); border-color: rgba(140,123,255,.6); }
+.aj-day-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.aj-day-row label { font-size: 12.5px; line-height: 1.4; color: var(--soft); }
+.aj-day-row .aj-select { height: 44px; min-width: 64px; }
+.aj-opt {
+  display: block; width: 100%; min-height: 44px; padding: 10px 14px; text-align: left; border-radius: 18px;
+  background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.1);
+}
+.aj-opt b { display: block; font-size: 14px; font-weight: 500; color: var(--text); }
+.aj-opt small { display: block; margin-top: 3px; font-size: 12px; line-height: 1.45; color: var(--soft); }
+@media (prefers-reduced-motion: reduce) { .aj-modes button { transition: none; } }
 .aj .aj-day-ask { display: block; }
 .aj .aj-day-ask .aj-col { gap: 8px; }
 

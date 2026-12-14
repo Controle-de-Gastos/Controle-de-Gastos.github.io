@@ -1,7 +1,7 @@
 import type { Kind, Txn } from './model';
 import { addDays, dayOf } from './dates';
-import { cycleOf, type Cycle } from './budget';
-import { amountAt, amountFits, billInCycle, isMarkedPaid, payeeHit, usablePayee, versionAt, type FixedBill, type Settings } from './settings';
+import { cycleOf, cycleRuleOf, type Cycle } from './budget';
+import { amountAt, amountFits, billInCycle, isMarkedPaid, payeeHit, settingsForCycle, usablePayee, versionAt, type FixedBill, type Settings } from './settings';
 import { ruleMatches, type Rule } from './rules';
 
 export { billInCycle } from './settings';
@@ -98,19 +98,27 @@ export function matchFixedBills(txns: Txn[], bills: FixedBill[], cycleStartFn?: 
 
 const median = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; };
 
+/**
+ * Pelo salário: o PIX que abriu o ciclo e não tem o valor do salário. Com o ciclo sempre no mesmo dia, o salário não abre
+ * ciclo: vale o primeiro PIX alto entre os dias 4 e 12 que caiu dentro do ciclo.
+ */
 function salaryChanges(txns: Txn[], s: Settings, cycles: Cycle[]): Suggestion[] {
   const out: Suggestion[] = [];
   for (const c of cycles) {
+    const fixed = cycleRuleOf(s, c.start).mode === 'fixed';
     const inWindow = txns
       .filter((t) => {
         const d = dayOf(t.at);
-        return t.kind === 'incomePix' && t.budgetClass !== 'ignore' && t.amount > 0 && d.startsWith(c.start.slice(0, 7)) &&
+        return t.kind === 'incomePix' && t.budgetClass !== 'ignore' && t.amount > 0 &&
+          (fixed ? d >= c.start && d <= c.end : d.startsWith(c.start.slice(0, 7))) &&
           dom(d) >= WINDOW[0] && dom(d) <= WINDOW[1];
       })
       .sort((a, b) => (a.at < b.at ? -1 : 1));
-    if (inWindow.some((t) => t.amount === versionAt(s, dayOf(t.at)).salary)) continue;
+    // no dia fixo, o salário do ciclo (o PIX pode cair antes de uma mudança "deste ciclo" que vale para o ciclo dele)
+    const expected = (t: Txn) => (fixed ? settingsForCycle(s, c.start, txns).salary : versionAt(s, dayOf(t.at)).salary);
+    if (inWindow.some((t) => t.amount === expected(t))) continue;
     const opener = inWindow.find((t) => t.amount >= SALARY_MIN);
-    if (opener && dayOf(opener.at) === c.start) out.push({ type: 'salaryChanged', amount: opener.amount, cycle: c.start });
+    if (opener && (fixed || dayOf(opener.at) === c.start)) out.push({ type: 'salaryChanged', amount: opener.amount, cycle: c.start });
   }
   return out;
 }

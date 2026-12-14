@@ -206,10 +206,9 @@ export function App() {
     setOcrOk(true);
     fileInput.current?.click();
   };
-  const onComprovante = () => {
-    setEntry({ mode: 'receipt' });
-    if (ocrOk) fileInput.current?.click(); // na primeira vez, o aviso do download vem antes do seletor
-  };
+  // só abre a folha: o seletor de arquivos vem do botão dela ("Escolher comprovantes", ou "Continuar" no aviso do
+  // download), dentro daquele toque; abrir já aqui punha o menu do iPhone por cima da folha
+  const onComprovante = () => setEntry({ mode: 'receipt' });
   const onFiles = (e: Event) => {
     const input = e.currentTarget as HTMLInputElement;
     const files = [...(input.files ?? [])];

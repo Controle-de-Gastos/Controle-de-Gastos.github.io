@@ -11,6 +11,7 @@ import { fromB64, toB64 } from '../src/data/vault';
 import type { Txn } from '../src/core/model';
 import { defaultSettings, type FixedBill, type Settings } from '../src/core/settings';
 import { upcomingBills } from '../src/core/recurring';
+import { applyCycleRule, cycleRuleAt } from '../src/core/budget';
 
 let n = 0;
 const fresh = () => `gastos-test-${n++}`;
@@ -136,6 +137,20 @@ describe('backup', () => {
     const old = await db.get<Settings>('settings', 'main');
     expect(old!.paidMarks).toBeUndefined();
     expect(upcomingBills('2026-12-09', [], { ...old!, bills: [...old!.bills, { ...bill, payee: undefined, flexible: undefined }] })[0]).toMatchObject({ paid: false, overdue: true });
+  });
+
+  it('ajustes com o ciclo sempre no mesmo dia vão e voltam; os antigos (sem o campo) abrem pelo salário', async () => {
+    const { db } = await vaultWith('123456');
+    const settings = applyCycleRule(defaultSettings(), { mode: 'fixed', day: 1 }, '2027-01-01');
+    await db.putMany('settings', [settings]);
+    const json = await exportBackup(db);
+    await db.clearAll();
+    await importBackup(db, json, '123456');
+    const back = await db.get<Settings>('settings', 'main');
+    expect(back).toEqual(settings);
+    expect(cycleRuleAt(back!, '2027-01')).toEqual({ mode: 'fixed', day: 1 });
+    expect(cycleRuleAt(back!, '2026-12')).toEqual({ mode: 'salary', day: 10 });
+    expect(cycleRuleAt(defaultSettings(), '2027-01')).toEqual({ mode: 'salary', day: 10 });
   });
 
   for (const pinB of ['123456', '654321']) {
